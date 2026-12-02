@@ -186,3 +186,39 @@ interface IVaultsAdapterFactory {
 interface IUpdateVaultsFeesInOperatorGrid is IVaultsAdapterFactory {
     function lidoLocator() external view returns (address);
 }
+
+interface IExecuteTreasuryRoleTransactions {
+    struct Write {
+        address modifier_;
+        bytes32 role;
+        address to;
+        bytes data;
+    }
+
+    /// @dev The only call in the factory's scripts, and its Easy Track permission
+    function applyMotion(bytes calldata _evmScriptCallData) external;
+
+    function raiseCounter() external;
+
+    function counter() external view returns (uint256);
+
+    function policyVersion() external view returns (uint256);
+
+    function trustedCaller() external view returns (address);
+
+    function evmScriptExecutor() external view returns (address);
+
+    function emergencySafe() external view returns (address);
+
+    function voting() external view returns (address);
+
+    function operatorModifier() external view returns (address);
+
+    function safetyModifier() external view returns (address);
+
+    function ordersModifier() external view returns (address);
+
+    function firstLossModifier() external view returns (address);
+
+    function addressBook() external view returns (bytes memory);
+}
