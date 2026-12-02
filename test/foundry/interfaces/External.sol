@@ -454,6 +454,12 @@ interface IAgent {
 /// @notice Any payout token: LDO, DAI and USDC on the fork.
 interface IERC20 {
     function balanceOf(address account) external view returns (uint256);
+
+    function approve(address spender, uint256 amount) external returns (bool);
+
+    function transfer(address to, uint256 amount) external returns (bool);
+
+    function allowance(address owner, address spender) external view returns (uint256);
 }
 
 /// @notice The deployed BokkyPooBahsDateTimeContract, the calendar `LimitsChecker` computes its
@@ -549,4 +555,68 @@ interface IMEVBoostRelayAllowedList {
     ) external;
 
     function remove_relay(string calldata uri) external;
+}
+
+/// @notice The Safe v1.5.0 singleton, the avatar a Zodiac Roles modifier executes through.
+interface ISafe {
+    function setup(
+        address[] calldata _owners,
+        uint256 _threshold,
+        address to,
+        bytes calldata data,
+        address fallbackHandler,
+        address paymentToken,
+        uint256 payment,
+        address payable paymentReceiver
+    ) external;
+
+    function execTransaction(
+        address to,
+        uint256 value,
+        bytes calldata data,
+        uint8 operation,
+        uint256 safeTxGas,
+        uint256 baseGas,
+        uint256 gasPrice,
+        address gasToken,
+        address payable refundReceiver,
+        bytes memory signatures
+    ) external payable returns (bool success);
+
+    function enableModule(address module) external;
+
+    function isModuleEnabled(address module) external view returns (bool);
+}
+
+/// @notice The Safe v1.5.0 proxy factory.
+interface ISafeProxyFactory {
+    function createProxyWithNonce(address _singleton, bytes memory initializer, uint256 saltNonce)
+        external
+        returns (address proxy);
+}
+
+/// @notice The Zodiac ModuleProxyFactory, which deploys a Roles modifier from its mastercopy.
+interface IModuleProxyFactory {
+    function deployModule(address masterCopy, bytes memory initializer, uint256 saltNonce)
+        external
+        returns (address proxy);
+}
+
+/// @notice A Zodiac Roles v2 modifier: the setup and the role configuration
+///         its owner makes.
+interface IRoles {
+    /// @dev `initParams` is `abi.encode(owner, avatar, target)`
+    function setUp(bytes memory initParams) external;
+
+    function assignRoles(address module, bytes32[] calldata roleKeys, bool[] calldata memberOf)
+        external;
+
+    function scopeTarget(bytes32 roleKey, address targetAddress) external;
+
+    function allowFunction(bytes32 roleKey, address targetAddress, bytes4 selector, uint8 options)
+        external;
+
+    function revokeFunction(bytes32 roleKey, address targetAddress, bytes4 selector) external;
+
+    function isModuleEnabled(address module) external view returns (bool);
 }
