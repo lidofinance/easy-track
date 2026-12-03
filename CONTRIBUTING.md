@@ -57,7 +57,7 @@ poetry install
 poetry run brownie networks import network-config.yaml True
 ```
 
-The Brownie tests and the Foundry scenario tests fork a live network, so they need RPC URLs. Copy `.env.sample` to `.env` and set `MAINNET_RPC_URL` and `HOODI_RPC_URL`; `CHAIN` (`hoodi` or `mainnet`, default `hoodi`) selects which of the two networks the Foundry scenario tests and scripts fork. Foundry loads `.env` automatically but Brownie does not, so export the same variables in your shell as well. To run a deploy script on a live network, also set `DEPLOYER` to the name of a Brownie account (create one with `poetry run brownie accounts new <name>`):
+The Brownie tests and the Foundry scenario tests fork a live network, so they need RPC URLs. Copy `.env.sample` to `.env` and set `MAINNET_RPC_URL` and `HOODI_RPC_URL`; `CHAIN` (`hoodi` or `mainnet`, default `hoodi`) selects which of the two networks the Foundry scenario tests and scripts fork. Foundry loads `.env` automatically but Brownie does not, so export the same variables in your shell as well. To run a legacy Brownie deploy script on a live network, also set `DEPLOYER` to the name of a Brownie account (create one with `poetry run brownie accounts new <name>`):
 
 ```bash
 export MAINNET_RPC_URL=<YOUR_MAINNET_RPC_URL>
@@ -77,21 +77,21 @@ See the [Tests](README.md#tests) section of the README and [test/foundry/README.
 
 ### Running a Deploy Script
 
-Deploy scripts read their parameters from environment variables. Do a dry run on a fork first, then deploy on the live network:
+Deploy scripts are Foundry scripts in `script/`. They read their parameters from environment variables and run on the chain `CHAIN` selects. If an anvil fork from `just make-fork` is running, they run on that fork instead, so stop it before you deploy. Do a dry run first, then deploy with `--broadcast`:
 
 ```bash
-TRUSTED_CALLER=0x... MAX_DEPOSITS_RESERVE_TARGET=... \
-  poetry run brownie run scripts/deploy_set_deposits_reserve_target_factory.py --network hoodi-fork
-TRUSTED_CALLER=0x... MAX_DEPOSITS_RESERVE_TARGET=... \
-  poetry run brownie run scripts/deploy_set_deposits_reserve_target_factory.py --network hoodi
+TRUSTED_CALLER=0x... just script Deploy<Factory>
+TRUSTED_CALLER=0x... just script Deploy<Factory> --account <keystore> --broadcast
 ```
+
+See [Foundry Scripts](README.md#foundry-scripts) in the README for the RPC and the signer options.
 
 ## Repository Structure
 
 - `contracts/`: core contracts (`EasyTrack.sol`, `EVMScriptExecutor.sol`, ...)
 - `contracts/EVMScriptFactories/`: EVMScript factories
 - `scripts/`: legacy deploy scripts (Brownie)
-- `script/`: Foundry scripts for the Easy Track deployment and the executor permission votes
+- `script/`: Foundry scripts for factory deployments, the Easy Track deployment and the executor permission votes
 - `tests/`: Brownie tests in `evm_script_factories/` (unit), `integration/` and `scenario/`
 - `test/foundry/`: Foundry tests in `unit/` (no network) and `scenario/` (fork tests)
 - `utils/`: shared Python helpers and network config
@@ -281,19 +281,23 @@ PRs from forks do not get the repository secrets, so the Brownie tests cannot fo
 
 ### R4. Deploy scripts are correct
 
-The deploy script is the reproducible record of a deployment: the constructor arguments in the artifact file must be the ones that the script produces. Each new contract therefore has a Brownie deploy script in `scripts/`. The Foundry scripts in `script/` do not replace it yet, because they record a deployment without `txHash` and only in `deployed-{network}.json`.
+The deploy script is the reproducible record of a deployment: the constructor arguments in the artifact file must be the ones that the script produces. Each new contract therefore has a Foundry deploy script in `script/`, built on [EasyTrackScript](script/helpers/EasyTrackScript.sol). The Brownie scripts in `scripts/` stay for the contracts that already have one; do not add new ones.
 
-Start from one of two reference scripts:
-
-- **A single deployment:** [deploy_set_deposits_reserve_target_factory.py](scripts/deploy_set_deposits_reserve_target_factory.py) writes one entry to `deployed-{network}.json`.
-- **A named instance of a staking-module or staking-router factory:** [deploy_update_staking_module_share_limits_factory.py](scripts/deploy_update_staking_module_share_limits_factory.py) writes `<Contract>:<Instance>` to `deployed-sr-{network}.json`. A staking-module factory writes to `deployed-sm-{network}.json` instead.
+Name it `Deploy<Factory>.s.sol`. In its `run`, deploy the factory with `_deployArtifact` and record it with `_recordDeployment`, as [DeployEasyTrack.s.sol](script/DeployEasyTrack.s.sol) does. Log the chain, the deployer and each constructor argument with `console.log`, which `DeployEasyTrack.s.sol` does not do. For a named instance, record it with the `_recordDeployment` overload that takes a `key`, set to `<Contract>:<Instance>`. If `_arg` or `_args` in EasyTrackScript cannot encode your constructor, add the overload you need, as R5 allows.
 
 The script:
 
 - passes constructor arguments in the same order and with the same types as the contract's constructor;
-- reads network-specific values from `utils/` config or environment variables, with no hard-coded secrets or private keys;
-- prints the network, the deployer and every constructor argument, then asks for confirmation before it deploys;
-- writes the R2 entry to the correct `deployed-*.json` file when it runs on a live network.
+- reads network-specific values from [Lido.sol](script/helpers/Lido.sol) or environment variables, with no hard-coded secrets or private keys;
+- prints the network, the deployer and every constructor argument, and deploys only when you pass `--broadcast`;
+- writes the R2 entry to `deployed-{network}.json`.
+
+The script cannot fill in two parts of the R2 entry, so you finish them by hand after the deployment:
+
+- **`txHash`:** copy it from `broadcast/<Script>.s.sol/<chainId>/run-latest.json`.
+- **The artifact file of a staking-module or staking-router factory:** move the entry to `deployed-sm-{network}.json` or `deployed-sr-{network}.json`.
+
+The script rewrites the whole artifact file, re-sorting its keys and reformatting its arrays. Keep only your entry in the diff and revert the rest. A dry run writes the entry too, with the simulated address. Discard that change before you deploy.
 
 **Check:** the recorded `constructorArgs` are what the script produces for that network.
 
