@@ -87,6 +87,7 @@ def test_create_evm_script_from_reward_address(
     "Must create correct EVMScript if all requirements are met"
 
     no = node_operators_registry.getNodeOperator(0, True)
+    set_account_balance(no["rewardAddress"])
     node_operators_registry.addSigningKeysOperatorBH(
         0,
         len(signing_keys["pubkeys"]),
