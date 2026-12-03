@@ -198,7 +198,7 @@ The Foundry scripts live in `script/` and compile with the `scenario` profile. A
 just script DeployEasyTrack --account <keystore> --broadcast
 ```
 
-A new factory gets a script next to `DeployEasyTrack.s.sol` on the same base, and a scenario test under `test/foundry/scenario` that runs it on a fork. Brownie deploy scripts in `scripts/` are still supported, see [R4](CONTRIBUTING.md#r4-deploy-scripts-are-correct) in the contribution guide.
+A new factory gets a script next to `DeployEasyTrack.s.sol` on the same base, and a scenario test under `test/foundry/scenario` that runs it on a fork, see [R4](CONTRIBUTING.md#r4-deploy-scripts-are-correct) in the contribution guide. The Brownie deploy scripts in `scripts/` stay for the contracts that already have one.
 
 ## Tests
 
