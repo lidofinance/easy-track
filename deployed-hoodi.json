@@ -176,5 +176,22 @@
       "0x3508A952176b3c15387C97BE809eaffB1982176a"
     ],
     "txHash": "0x504327b58e53b9a2ce69610b02dba9cfe7a3d47f4e422dc07e55ede699979eb4"
+  },
+  "ExecuteTreasuryRoleTransactions": {
+    "contract": "ExecuteTreasuryRoleTransactions",
+    "address": "0x56B441A7f5dB710B70cb82D8AC74D45620cb208B",
+    "constructorArgs": [
+      [
+        "0xDd1673a43934F5F5063CE4528950fda9F9fba3B6",
+        "0x79a20FD0FA36453B2F45eAbab19bfef43575Ba9E",
+        "0x2c03566BF9313a49B11E728b895dA2C2066eFA26",
+        "0x49B3512c44891bef83F8967d075121Bd1b07a01B",
+        "0x09fe606D955bc0Fb29bfE400560381c54bE5fE00",
+        "0xF8B6648272efc95eecfF6667f6B7DD4fD4A8eD69",
+        "0x406F4a570831aB40640d399Be6a34fc85b0152a5",
+        "0x1E3976250421B2Aa59dbdD64e08542D5b2687264"
+      ]
+    ],
+    "txHash": "0xd151b428b93dc7ab00fded11f80ac466c118f020def3573474090db53ea35856"
   }
 }
