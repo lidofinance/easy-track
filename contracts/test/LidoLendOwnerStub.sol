@@ -93,11 +93,8 @@ contract LidoLendOwnerStub {
         lastEnableSettlement = enableSettlement;
         called = true;
         if (core != address(0)) {
-            ILidoLendCoreLikeForOwnerStub(core).activateMarket(
-                keccak256(abi.encode(marketParams)),
-                marketParams,
-                enableSettlement
-            );
+            ILidoLendCoreLikeForOwnerStub(core)
+                .activateMarket(keccak256(abi.encode(marketParams)), marketParams, enableSettlement);
         }
         // Mirror the real createMarket's first borrowRate ping (LidoLend.sol): reverts if the market's IRM
         // is unrouted or its curve params are unset. This is what makes the activation order mandatory —
@@ -143,11 +140,10 @@ contract LidoLendOwnerStub {
         IControllerLikeForOwnerStub(_controllerOf(marketId)).setSettlementConfig(config);
     }
 
-    function setInstantActivation(
-        bytes32 marketId,
-        address caller,
-        bool enabled
-    ) external onlyRoleWhenEnforced(MARKET_MANAGER_ROLE) {
+    function setInstantActivation(bytes32 marketId, address caller, bool enabled)
+        external
+        onlyRoleWhenEnforced(MARKET_MANAGER_ROLE)
+    {
         IControllerLikeForOwnerStub(_controllerOf(marketId)).setInstantActivation(caller, enabled);
     }
 
@@ -162,11 +158,10 @@ contract LidoLendOwnerStub {
         IGuardianSignals(_guardianSignalsOf(marketId)).addGuardian(guardian);
     }
 
-    function replaceGuardian(
-        bytes32 marketId,
-        address oldGuardian,
-        address newGuardian
-    ) external onlyRoleWhenEnforced(GUARDIAN_MANAGER_ROLE) {
+    function replaceGuardian(bytes32 marketId, address oldGuardian, address newGuardian)
+        external
+        onlyRoleWhenEnforced(GUARDIAN_MANAGER_ROLE)
+    {
         IGuardianSignals guardians = IGuardianSignals(_guardianSignalsOf(marketId));
         uint256 guardianCount = guardians.getGuardianCount();
 

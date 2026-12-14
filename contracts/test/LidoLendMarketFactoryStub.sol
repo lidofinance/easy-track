@@ -36,16 +36,13 @@ contract LidoLendMarketFactoryStub {
         rejectWrapperValidation = value;
     }
 
-    function validateMarketController(
-        address controller,
-        bytes32 marketId,
-        address guardianSignals
-    ) external view {
+    function validateMarketController(address controller, bytes32 marketId, address guardianSignals)
+        external
+        view
+    {
         require(
-            !rejectControllerValidation &&
-                controller == expectedController &&
-                marketId == expectedMarketId &&
-                guardianSignals == expectedGuardianSignals,
+            !rejectControllerValidation && controller == expectedController
+                && marketId == expectedMarketId && guardianSignals == expectedGuardianSignals,
             "INVALID_CONTROLLER_VALIDATION"
         );
     }
@@ -56,10 +53,9 @@ contract LidoLendMarketFactoryStub {
         MarketParams calldata marketParams
     ) external view {
         require(
-            !rejectWrapperValidation &&
-                wrapper == expectedWrapper &&
-                controller == expectedController &&
-                keccak256(abi.encode(marketParams)) == expectedMarketParamsHash,
+            !rejectWrapperValidation && wrapper == expectedWrapper
+                && controller == expectedController
+                && keccak256(abi.encode(marketParams)) == expectedMarketParamsHash,
             "INVALID_WRAPPER_VALIDATION"
         );
     }

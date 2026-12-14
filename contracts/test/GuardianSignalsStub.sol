@@ -39,11 +39,7 @@ contract GuardianSignalsStub {
         enforceRoles = value;
     }
 
-    function setBanned(
-        bytes32 marketId,
-        address account,
-        bool banned
-    ) external {
+    function setBanned(bytes32 marketId, address account, bool banned) external {
         isBanned[marketId][account] = banned;
     }
 

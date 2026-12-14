@@ -75,12 +75,10 @@ contract LidoLendCoreStub {
         if (assets == 0) {
             uint256 denominator = uint256(market_.totalSupplyShares) + 1e6;
             assets =
-                (shares * (uint256(market_.totalSupplyAssets) + 1) + denominator - 1) /
-                denominator;
+                (shares * (uint256(market_.totalSupplyAssets) + 1) + denominator - 1) / denominator;
         } else {
-            shares =
-                (assets * (uint256(market_.totalSupplyShares) + 1e6)) /
-                (uint256(market_.totalSupplyAssets) + 1);
+            shares = (assets * (uint256(market_.totalSupplyShares) + 1e6))
+                / (uint256(market_.totalSupplyAssets) + 1);
         }
         require(
             IERC20(marketParams.loanToken).transferFrom(msg.sender, address(this), assets),

@@ -31,12 +31,16 @@ contract RiskStewardDashboardStub {
     }
 
     function addMarketSteward(bytes32 marketId, address steward) external {
-        require(!enforceRoles || hasRole[STEWARD_ADMIN_ROLE][msg.sender], "MISSING_STEWARD_ADMIN_ROLE");
+        require(
+            !enforceRoles || hasRole[STEWARD_ADMIN_ROLE][msg.sender], "MISSING_STEWARD_ADMIN_ROLE"
+        );
         isMarketSteward[marketId][steward] = true;
     }
 
     function removeMarketSteward(bytes32 marketId, address steward) external {
-        require(!enforceRoles || hasRole[STEWARD_ADMIN_ROLE][msg.sender], "MISSING_STEWARD_ADMIN_ROLE");
+        require(
+            !enforceRoles || hasRole[STEWARD_ADMIN_ROLE][msg.sender], "MISSING_STEWARD_ADMIN_ROLE"
+        );
         isMarketSteward[marketId][steward] = false;
     }
 }

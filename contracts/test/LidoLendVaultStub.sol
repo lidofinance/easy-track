@@ -65,15 +65,14 @@ contract LidoLendVaultStub {
 
     function previewMint(uint256 shares) public view returns (uint256) {
         uint256 virtualShares = _virtualShares();
-        return
-            (shares * (totalAssets + 1) + totalSupply + virtualShares - 1) /
-            (totalSupply + virtualShares);
+        return (shares * (totalAssets + 1) + totalSupply + virtualShares - 1)
+            / (totalSupply + virtualShares);
     }
 
     // Mirrors the OZ ERC-4626 decimals-offset virtual shares of the real vault.
     function _virtualShares() private view returns (uint256) {
         uint8 assetDecimals = IERC20Metadata(asset).decimals();
-        return decimals > assetDecimals ? 10**(decimals - assetDecimals) : 1;
+        return decimals > assetDecimals ? 10 ** (decimals - assetDecimals) : 1;
     }
 
     function mint(uint256 shares, address receiver) external returns (uint256 assets) {
