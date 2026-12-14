@@ -9,8 +9,9 @@ Protocol addresses are read from one immutable Lido Lend deployment directory. S
 
 Before deployment the script verifies artifact consistency, that the actual EasyTrack EVMScriptExecutor
 matches the protocol artifact, and that it has the roles required by the selected factories. ActivateMarket
-and CircuitBreakerActions additionally verify the shared CircuitBreaker's ADMIN. The output
-artifact includes the exact fixed EasyTrack permission blob and grouped-factory calldata manifest.
+and CircuitBreakerActions additionally verify the shared CircuitBreaker's ADMIN. On a live network the
+script adds one entry per deployed factory to deployed-{network}.json. It prints the exact fixed EasyTrack
+permission blob of each factory, which the registration vote needs.
 """
 
 import json
@@ -375,22 +376,22 @@ def _permissions_plan(a, factory_names=ALL_FACTORY_NAMES):
 
 
 def deploy_lido_lend_factories(addresses, tx_params, factory_names=ALL_FACTORY_NAMES):
-    "Deploy selected factories and return artifacts including constructor args and permissions."
+    "Deploy selected factories and return their deployed-{network}.json entries and instances."
     artifacts = {}
     instances = []
     permissions = _permissions_plan(addresses, factory_names)
     for Factory, args in _deployment_plan(addresses, factory_names):
         instance = Factory.deploy(*args, tx_params)
         name = Factory._name
-        artifact = {
+        artifacts[name] = {
             "contract": name,
             "address": instance.address,
             "constructorArgs": args,
-            "permissions": permissions[name],
+            "txHash": instance.tx.txid,
         }
-        artifacts[name] = artifact
         instances.append((Factory, instance))
         log.ok(f"Deployed {name}", instance.address)
+        log.nb(f"{name} permissions", permissions[name])
     return artifacts, instances
 
 
@@ -426,13 +427,21 @@ def main():
 
     artifacts, instances = deploy_lido_lend_factories(addresses, tx_params, factory_names)
 
-    filename = f"et-lido-lend-deployed-{network_name}-{chain.id}-{chain.height}.json"
-    with open(filename, "x") as outfile:
-        json.dump(artifacts, outfile, indent=2)
-    log.br()
-    log.ok("Deployment artifacts saved to", filename)
-
     if get_is_live():
+        artifacts_path = f"deployed-{network_name}.json"
+        try:
+            with open(artifacts_path, "r") as previous_artifacts_file:
+                deployed = json.load(previous_artifacts_file)
+        except FileNotFoundError:
+            deployed = {}
+
+        deployed.update(artifacts)
+
+        with open(artifacts_path, "w") as artifacts_file:
+            json.dump(deployed, artifacts_file, indent=4)
+        log.br()
+        log.ok("Deployment artifacts saved to", artifacts_path)
+
         log.br()
         log.ok("Publishing sources...")
         for Factory, instance in instances:

@@ -28,12 +28,12 @@ EXPECTED_FACTORY_NAMES = (
 )
 
 
-def _expected_artifact(name, address, constructor_args, permissions):
+def _expected_artifact(name, address, constructor_args, tx_hash):
     return {
         "contract": name,
         "address": address,
         "constructorArgs": constructor_args,
-        "permissions": permissions,
+        "txHash": tx_hash,
     }
 
 
@@ -189,7 +189,7 @@ def test_deploy_selected_lido_lend_factory(lido_lend, easy_track, deployer, trus
         Factory._name,
         instance.address,
         expected_args[Factory._name],
-        expected_permissions[Factory._name],
+        instance.tx.txid,
     )
 
 
@@ -239,7 +239,7 @@ def test_deploy_lido_lend_factories_scenario(
             name,
             instance.address,
             expected_args[name],
-            expected_permissions[name],
+            instance.tx.txid,
         )
 
     owner = lido_lend.contract("owner")

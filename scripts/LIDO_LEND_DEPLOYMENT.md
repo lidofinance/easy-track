@@ -22,8 +22,8 @@ Record these items for every deployment:
 - trusted caller address;
 - selected factory names;
 - deployer address;
-- `et-lido-lend-deployed-<network>-<chain-id>-<block>.json`;
-- deployment transaction hashes and the final block number.
+- the entries the script adds to `deployed-<network>.json`, which carry the deployment transaction hashes;
+- the permission blobs printed by the script and the final block number.
 
 Do not copy addresses from a deployment on another node merely because it uses the same network name. Verify
 that every address has bytecode on the node used for the factory deployment.
@@ -217,35 +217,35 @@ factory sources after deployment.
 
 ## Deployment artifact
 
-The script writes a new, non-overwriting artifact:
+On a live network the script adds its entries to the shared artifact file and keeps the entries of other
+deployments:
 
 ```text
-et-lido-lend-deployed-<network>-<chain-id>-<block>.json
+deployed-<network>.json
 ```
 
-There is one entry per deployed factory:
+A run on a fork writes no file. There is one entry per deployed factory:
 
 ```json
-{
-  "LidoLendMarketManagerActions": {
+"LidoLendMarketManagerActions": {
     "contract": "LidoLendMarketManagerActions",
     "address": "0x...",
     "constructorArgs": ["0x...", "0x..."],
-    "permissions": "0x..."
-  }
+    "txHash": "0x..."
 }
 ```
 
-`permissions` is the exact fixed EasyTrack permission blob for that factory. The artifact contains only
-deployed factories; it does not claim that any factory is registered in EasyTrack.
+An entry does not claim that the factory is registered in EasyTrack. The script prints the exact fixed
+EasyTrack permission blob of each factory next to its address. The blob is not stored in the artifact,
+because the script derives it from the constructor arguments and the protocol ABIs.
 
 After deployment:
 
-1. confirm that the artifact contains exactly the selected factories;
+1. confirm that the new entries are exactly the selected factories;
 2. confirm bytecode exists at every resulting address;
 3. compare constructor arguments with the reviewed immutable Lido Lend artifacts;
-4. preserve the artifact and console/transaction output with the deployment record;
-5. use the permissions blobs as inputs to the separate governance registration process.
+4. commit `deployed-<network>.json` and preserve the console output with the deployment record;
+5. use the printed permission blobs as inputs to the separate governance registration process.
 
 ## Tests
 
