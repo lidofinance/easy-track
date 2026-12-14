@@ -4,17 +4,18 @@ Protocol addresses are read from one immutable Lido Lend deployment directory. S
 
   LIDO_LEND_ARTIFACTS_DIR - directory containing protocol.toml, optional markets/, and exit-books.toml for ExitBookActions
   TRUSTED_CALLER          - committee address allowed to create motions
-  LIDO_LEND_PRESEEDER     - funded Preseeder address, required by ActivateMarket
+  LIDO_LEND_PRESEEDER     - optional existing Preseeder address for ActivateMarket; if it is not set, the
+                            script deploys a new Preseeder (see deploy_lido_lend_preseeder.py)
   LIDO_LEND_FACTORIES     - optional comma-separated factory names; defaults to all
 
 Before deployment the script verifies artifact consistency, that the actual EasyTrack EVMScriptExecutor
 matches the protocol artifact, and that it has the roles required by the selected factories. ActivateMarket
 and CircuitBreakerActions additionally verify the shared CircuitBreaker's ADMIN. On a live network the
 script adds one entry per deployed factory to deployed-{network}.json. It prints the exact fixed EasyTrack
-permission blob of each factory, which the registration vote needs.
+permission blob of each factory, which the registration vote needs. Fund the Preseeder with the loan tokens
+before the activation motion.
 """
 
-import json
 import os
 
 from brownie import (
@@ -33,13 +34,18 @@ from brownie import (
 )
 
 from utils import log
-from utils.deployed_easy_track import addresses as easy_track_addresses
 from utils.lido_lend_artifacts import load_lido_lend_artifacts
 from utils.config import (
     get_is_live,
     get_deployer_account,
     prompt_bool,
     get_network_name,
+)
+from scripts.deploy_lido_lend_preseeder import (
+    deploy_lido_lend_preseeder,
+    easy_track_executor,
+    preseeder_constructor_args,
+    save_deployment,
 )
 
 
@@ -151,7 +157,8 @@ def _read_addresses(factory_names, artifacts_dir=None):
         "circuit_breaker": protocol["circuit_breaker"],
         "evm_script_executor": protocol["evm_script_executor"],
     }
-    if "lido_lend_preseeder" in required_keys:
+    # Without LIDO_LEND_PRESEEDER the key stays absent and main() deploys a new Preseeder.
+    if "lido_lend_preseeder" in required_keys and "LIDO_LEND_PRESEEDER" in os.environ:
         available["lido_lend_preseeder"] = _env_address("LIDO_LEND_PRESEEDER")
     if required_keys & {"morpho_exit_book", "erc4626_exit_book"}:
         exit_books = deployment["exit_books"]["exit_books"]
@@ -159,11 +166,6 @@ def _read_addresses(factory_names, artifacts_dir=None):
         available["erc4626_exit_book"] = exit_books["erc4626"]
 
     return {key: value for key, value in available.items() if key in required_keys or key == "evm_script_executor"}
-
-
-def _easy_track_executor(network_name):
-    easy_track = easy_track_addresses(network_name)
-    return interface.IEasyTrack(easy_track.easy_track).evmScriptExecutor()
 
 
 def _validate_protocol_bindings(a, expected_executor, factory_names=ALL_FACTORY_NAMES):
@@ -399,7 +401,7 @@ def main():
     network_name = get_network_name()
     factory_names = _parse_factory_selection(os.environ.get("LIDO_LEND_FACTORIES"))
     addresses = _read_addresses(factory_names)
-    expected_executor = _easy_track_executor(network_name)
+    expected_executor = easy_track_executor(network_name)
     executor = _validate_protocol_bindings(addresses, expected_executor, factory_names)
     deployer = get_deployer_account(get_is_live(), network=network_name)
 
@@ -413,6 +415,14 @@ def main():
     log.br()
     for key, value in addresses.items():
         log.nb(key, value)
+    preseeder_args = None
+    if "LidoLendActivateMarket" in factory_names and "lido_lend_preseeder" not in addresses:
+        preseeder_args = preseeder_constructor_args(addresses["core"], executor, network_name)
+        log.br()
+        log.nb("LidoLendPreseeder", "LIDO_LEND_PRESEEDER is not set, a new one will be deployed")
+        log.ok("Preseeder Lido Lend core", preseeder_args[0])
+        log.ok("Preseeder EVMScriptExecutor", preseeder_args[1])
+        log.ok("Preseeder recoverer (Lido DAO Agent)", preseeder_args[2])
     log.br()
 
     print("Proceed? [yes/no]: ")
@@ -425,24 +435,22 @@ def main():
         tx_params["priority_fee"] = "2 gwei"
         tx_params["max_fee"] = "300 gwei"
 
-    artifacts, instances = deploy_lido_lend_factories(addresses, tx_params, factory_names)
+    artifacts = {}
+    instances = []
+    if preseeder_args is not None:
+        artifacts, preseeder = deploy_lido_lend_preseeder(preseeder_args, tx_params)
+        addresses["lido_lend_preseeder"] = preseeder.address
+        instances.append((LidoLendPreseeder, preseeder))
+
+    factory_artifacts, factory_instances = deploy_lido_lend_factories(addresses, tx_params, factory_names)
+    artifacts.update(factory_artifacts)
+    instances.extend(factory_instances)
 
     if get_is_live():
-        artifacts_path = f"deployed-{network_name}.json"
-        try:
-            with open(artifacts_path, "r") as previous_artifacts_file:
-                deployed = json.load(previous_artifacts_file)
-        except FileNotFoundError:
-            deployed = {}
-
-        deployed.update(artifacts)
-
-        with open(artifacts_path, "w") as artifacts_file:
-            json.dump(deployed, artifacts_file, indent=4)
         log.br()
-        log.ok("Deployment artifacts saved to", artifacts_path)
+        save_deployment(network_name, artifacts)
 
         log.br()
         log.ok("Publishing sources...")
-        for Factory, instance in instances:
-            Factory.publish_source(instance)
+        for Contract, instance in instances:
+            Contract.publish_source(instance)

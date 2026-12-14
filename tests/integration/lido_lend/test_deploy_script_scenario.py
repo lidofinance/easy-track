@@ -11,6 +11,9 @@ from scripts.deploy_lido_lend_factories import (
     _validate_protocol_bindings,
     deploy_lido_lend_factories,
 )
+from scripts.deploy_lido_lend_preseeder import deploy_lido_lend_preseeder, preseeder_constructor_args
+from utils import lido
+from utils.config import get_network_name
 
 
 FACADE_FACTORIES = {
@@ -156,6 +159,27 @@ def test_deploy_script_reads_immutable_artifacts(lido_lend, trusted_caller, monk
         "erc4626_exit_book": address("erc4626ExitBook"),
         "evm_script_executor": str(lido_lend.evm_script_executor),
     }
+
+
+def test_deploy_lido_lend_preseeder(lido_lend, easy_track, deployer):
+    """The Preseeder helper binds the core, gives the executor its role and makes the Agent admin and recoverer."""
+    core = str(lido_lend.contracts["core"])
+    executor = easy_track.evmScriptExecutor()
+    agent = web3.to_checksum_address(lido.addresses(network=get_network_name()).aragon.agent)
+
+    args = preseeder_constructor_args(core, executor, get_network_name())
+    assert args == [core, executor, agent]
+
+    artifacts, preseeder = deploy_lido_lend_preseeder(args, {"from": deployer})
+
+    assert artifacts == {
+        "LidoLendPreseeder": _expected_artifact("LidoLendPreseeder", preseeder.address, args, preseeder.tx.txid)
+    }
+    assert preseeder.lidoLend() == core
+    assert preseeder.hasRole(preseeder.EXECUTOR_ROLE(), executor)
+    assert preseeder.hasRole(preseeder.DEFAULT_ADMIN_ROLE(), agent)
+    assert preseeder.hasRole(preseeder.ERC20_RECOVERER(), agent)
+    assert not preseeder.hasRole(preseeder.DEFAULT_ADMIN_ROLE(), deployer)
 
 
 def test_deploy_selected_lido_lend_factory(lido_lend, easy_track, deployer, trusted_caller):

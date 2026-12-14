@@ -38,9 +38,13 @@ with its linked oracle and GuardianSignals artifacts. The loader compares `deplo
 `config_hash`: resources deployed in separate steps can have different config hashes.
 
 `TRUSTED_CALLER` is the committee address allowed to create motions through the deployed factories.
-`LIDO_LEND_PRESEEDER` is required when `ActivateMarket` is selected. Deploy it with the protocol core and
-EasyTrack EVMScriptExecutor as `EXECUTOR_ROLE`, and the Lido DAO Agent as both `DEFAULT_ADMIN_ROLE` and
-`ERC20_RECOVERER`, then fund it with the loan tokens used by the activation motion.
+`ActivateMarket` needs a `LidoLendPreseeder`. If `LIDO_LEND_PRESEEDER` is not set, the script deploys one in
+the same run, before the factories, and records it in the artifact file. Its constructor arguments are the
+protocol core, the EasyTrack EVMScriptExecutor as `EXECUTOR_ROLE`, and the Lido DAO Agent as both
+`DEFAULT_ADMIN_ROLE` and `ERC20_RECOVERER`. Set `LIDO_LEND_PRESEEDER` to reuse an existing Preseeder instead.
+To deploy the Preseeder on its own, run `deploy_lido_lend_preseeder` with `LIDO_LEND_ARTIFACTS_DIR` set; it
+uses the same constructor arguments. In either case, fund the Preseeder with the loan tokens before the
+activation motion.
 
 ## Fixed permission model
 
@@ -84,7 +88,7 @@ ExitBookActions
 An empty list, an unknown name, or a duplicate is rejected before deployment.
 
 The script resolves only the protocol components used by the selected factories. `ActivateMarket` requires
-the protocol MarketFactory and RiskStewardDashboard, shared CircuitBreaker, and `LIDO_LEND_PRESEEDER`; `CircuitBreakerActions` requires
+the protocol MarketFactory and RiskStewardDashboard, shared CircuitBreaker, and a Preseeder (deployed by the script unless `LIDO_LEND_PRESEEDER` is set); `CircuitBreakerActions` requires
 the shared CircuitBreaker. Activation still performs the initial pauser registration, while `CircuitBreakerActions`
 supports standalone registration, replacement, removal, pause-duration, and heartbeat-interval actions.
 
@@ -97,7 +101,7 @@ Grouped factories decode `abi.encode(Action, payload)`. Existing action ordinals
 | Selected factories | Required artifacts |
 | --- | --- |
 | All selections | `protocol.toml`; market artifacts are optional for factory deployment |
-| ActivateMarket | protocol MarketFactory and RiskStewardDashboard, shared CircuitBreaker, and `LIDO_LEND_PRESEEDER` |
+| ActivateMarket | protocol MarketFactory and RiskStewardDashboard, shared CircuitBreaker, and a Preseeder (existing or deployed by the script) |
 | CircuitBreakerActions | shared CircuitBreaker |
 | ExitBookActions | `exit-books.toml` |
 
@@ -173,7 +177,7 @@ selected topology:
 - for `ActivateMarket` and `CircuitBreakerActions`, the shared `CircuitBreaker.ADMIN` equals that executor;
 - for `ActivateMarket`, the executor has the owner's `MARKET_CREATOR_ROLE` and `FEE_MANAGER_ROLE`, plus the
   dashboard's `STEWARD_ADMIN_ROLE`;
-- for `ActivateMarket`, `LIDO_LEND_PRESEEDER` points to the expected core and EasyTrack executor;
+- for `ActivateMarket`, `LIDO_LEND_PRESEEDER`, if set, points to the expected core and EasyTrack executor;
 - the executor has the owner, IRM, dashboard, and exit-book roles required by the selected factories.
 
 Any failure stops the script before factory deployment.
@@ -201,8 +205,8 @@ export DEPLOYER=<brownie-account-name>
 export LIDO_LEND_ARTIFACTS_DIR=/path/to/lido-lend-market/deployed/<production-run>
 export TRUSTED_CALLER=<committee-address>
 export LIDO_LEND_FACTORIES=<comma-separated-factory-list>
-# Required only when ActivateMarket is selected:
-export LIDO_LEND_PRESEEDER=<deployed-and-funded-preseeder-address>
+# Optional, only with ActivateMarket: reuse an existing Preseeder instead of deploying a new one.
+export LIDO_LEND_PRESEEDER=<deployed-preseeder-address>
 ```
 
 Run:
@@ -224,7 +228,7 @@ deployments:
 deployed-<network>.json
 ```
 
-A run on a fork writes no file. There is one entry per deployed factory:
+A run on a fork writes no file. There is one entry per deployed factory, and one for `LidoLendPreseeder` if the script deployed it:
 
 ```json
 "LidoLendMarketManagerActions": {
