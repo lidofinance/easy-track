@@ -556,29 +556,26 @@ interface IMEVBoostRelayAllowedList {
 interface IReportedRevenueSource {
     struct InitialRevenueLine {
         bytes32 lineId;
-        uint256 maxDailyRevenueUSD;
-        uint256 initialPeriodStart;
+        uint64 initialPeriodStart;
     }
 
     function REPORTER_ROLE() external view returns (bytes32);
 
-    function reportRevenue(
-        bytes32 lineId,
-        uint256 periodStart,
-        uint256 periodEnd,
-        uint256 revenueUSD
-    ) external;
+    function reportRevenue(bytes32 lineId, uint64 periodStart, uint64 periodEnd, uint128 revenueUSD)
+        external;
 
-    function setMaxDailyRevenueUSD(bytes32 lineId, uint256 maxDailyRevenueUSD) external;
+    function setRevenueAllowance(bytes32 lineId, uint128 allowanceUSD, uint64 allowanceExpiresAt)
+        external;
 
     function revenueLines(bytes32 lineId)
         external
         view
         returns (
             bytes32,
-            uint256 maxDailyRevenueUSD,
-            uint256 lastReportedPeriodEnd,
-            uint256 cumulativeRevenueUSD
+            uint128 allowanceUSD,
+            uint64 allowanceExpiresAt,
+            uint64 lastReportedPeriodEnd,
+            uint128 cumulativeRevenueUSD
         );
 
     function getCumulativeRevenueUSD() external view returns (uint256);

@@ -4,20 +4,30 @@
 pragma solidity 0.8.6;
 
 /// @notice Stands in for the NEST `ReportedRevenueSource` that `ReportNESTRevenueLines` reads.
-/// @dev Keeps only the `revenueLines` getter, with lines the test adds. It books no report.
+/// @dev Keeps only the `revenueLines` getter, with the lines and allowances the test sets. It
+///      books no report.
 contract ReportedRevenueSourceStub {
     struct RevenueLine {
         bytes32 lineId;
-        uint256 maxDailyRevenueUSD;
-        uint256 lastReportedPeriodEnd;
-        uint256 cumulativeRevenueUSD;
+        uint128 allowanceUSD;
+        uint64 allowanceExpiresAt;
+        uint64 lastReportedPeriodEnd;
+        uint128 cumulativeRevenueUSD;
     }
 
     mapping(bytes32 => RevenueLine) public revenueLines;
 
-    function addRevenueLine(bytes32 _lineId, uint256 _maxDailyRevenueUSD, uint256 _periodStart)
+    function addRevenueLine(bytes32 _lineId, uint64 _initialPeriodStart) external {
+        RevenueLine storage line = revenueLines[_lineId];
+        line.lineId = _lineId;
+        line.lastReportedPeriodEnd = _initialPeriodStart;
+    }
+
+    function setRevenueAllowance(bytes32 _lineId, uint128 _allowanceUSD, uint64 _allowanceExpiresAt)
         external
     {
-        revenueLines[_lineId] = RevenueLine(_lineId, _maxDailyRevenueUSD, _periodStart, 0);
+        RevenueLine storage line = revenueLines[_lineId];
+        line.allowanceUSD = _allowanceUSD;
+        line.allowanceExpiresAt = _allowanceExpiresAt;
     }
 }

@@ -190,9 +190,9 @@ interface IUpdateVaultsFeesInOperatorGrid is IVaultsAdapterFactory {
 interface IReportNESTRevenueLines {
     struct RevenueReport {
         bytes32 lineId;
-        uint256 periodStart;
-        uint256 periodEnd;
-        uint256 revenueUSD;
+        uint64 periodStart;
+        uint64 periodEnd;
+        uint128 revenueUSD;
     }
 
     function trustedCaller() external view returns (address);

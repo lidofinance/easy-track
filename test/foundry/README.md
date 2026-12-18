@@ -5,7 +5,7 @@ Two suites, each on its own profile in `foundry.toml`. The tests are a port of t
 | Directory | Suite | Profile | Network |
 |---|---|---|---|
 | `unit/` | Unit tests of the contracts under `contracts/`, with the factories in `unit/factories/`, the libraries in `unit/libraries/` and the payouts contracts in `unit/payouts/`. Shared encoders and constants in `unit/helpers/`, stand-ins for the Aragon contracts in `unit/stubs/` | `default`, solc 0.8.6 | none |
-| `scenario/` | Fork tests of the deployed factories of `deployed-*.json`, one directory per module: `sr`, `sm`, `sdvt`, `vebo`, `mevboost`, `vaults`, `lido`, `payouts` and `aragon` for the DAO apps and the Foundry scripts | `scenario`, solc 0.8.38 | a fork of hoodi or mainnet |
+| `scenario/` | Fork tests of the deployed factories of `deployed-*.json`, one directory per module: `sr`, `sm`, `sdvt`, `vebo`, `mevboost`, `vaults`, `lido`, `payouts`, `nest` and `aragon` for the DAO apps and the Foundry scripts | `scenario`, solc 0.8.38 | a fork of hoodi or mainnet |
 | `helpers/` | Base contracts of the scenario suite | `scenario` | |
 | `interfaces/` | Interfaces of the deployed contracts the scenario suite calls | `scenario` | |
 

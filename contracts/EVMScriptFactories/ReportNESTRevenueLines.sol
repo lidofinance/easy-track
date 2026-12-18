@@ -8,17 +8,16 @@ import {EVMScriptCreator} from "../libraries/EVMScriptCreator.sol";
 import {IEVMScriptFactory} from "../interfaces/IEVMScriptFactory.sol";
 import {IReportedRevenueSource} from "../interfaces/IReportedRevenueSource.sol";
 
-/// @notice Creates EVMScript to report revenue lines' USD revenue to the NEST ReportedRevenueSource
+/// @notice Creates EVMScript to report the USD revenue of NEST revenue lines to the
+///         ReportedRevenueSource contract
 contract ReportNESTRevenueLines is TrustedCaller, IEVMScriptFactory {
-    // -------------
-    // STRUCTS
-    // -------------
-
+    /// @notice Report of one revenue line, with the field types of
+    ///         `ReportedRevenueSource.reportRevenue`
     struct RevenueReport {
         bytes32 lineId;
-        uint256 periodStart;
-        uint256 periodEnd;
-        uint256 revenueUSD;
+        uint64 periodStart;
+        uint64 periodEnd;
+        uint128 revenueUSD;
     }
 
     // -------------
@@ -29,11 +28,13 @@ contract ReportNESTRevenueLines is TrustedCaller, IEVMScriptFactory {
         "ZERO_REPORTED_REVENUE_SOURCE_ADDRESS";
     string private constant ERROR_EMPTY_REPORTS = "EMPTY_REPORTS";
     string private constant ERROR_LINE_IDS_NOT_SORTED = "LINE_IDS_NOT_SORTED";
-    string private constant ERROR_REVENUE_LINE_DOES_NOT_EXIST = "REVENUE_LINE_DOES_NOT_EXIST";
-    string private constant ERROR_PERIOD_START_MISMATCH = "PERIOD_START_MISMATCH";
     string private constant ERROR_PERIOD_END_NOT_AFTER_START = "PERIOD_END_NOT_AFTER_START";
     string private constant ERROR_PERIOD_END_IN_FUTURE = "PERIOD_END_IN_FUTURE";
-    string private constant ERROR_REVENUE_EXCEEDS_LIMIT = "REVENUE_EXCEEDS_LIMIT";
+    string private constant ERROR_REVENUE_LINE_DOES_NOT_EXIST = "REVENUE_LINE_DOES_NOT_EXIST";
+    string private constant ERROR_PERIOD_START_MISMATCH = "PERIOD_START_MISMATCH";
+    string private constant ERROR_NO_ALLOWANCE = "NO_ALLOWANCE";
+    string private constant ERROR_ALLOWANCE_EXPIRED = "ALLOWANCE_EXPIRED";
+    string private constant ERROR_REVENUE_EXCEEDS_ALLOWANCE = "REVENUE_EXCEEDS_ALLOWANCE";
 
     // -------------
     // IMMUTABLES
@@ -47,7 +48,7 @@ contract ReportNESTRevenueLines is TrustedCaller, IEVMScriptFactory {
     // -------------
 
     /// @notice Creates ReportNESTRevenueLines factory
-    /// @param _trustedCaller Address of trusted caller (e.g. reporting committee multisig)
+    /// @param _trustedCaller Address of the trusted caller, the reporting committee multisig
     /// @param _reportedRevenueSource Address of the NEST ReportedRevenueSource contract
     constructor(address _trustedCaller, address _reportedRevenueSource)
         TrustedCaller(_trustedCaller)
@@ -61,10 +62,11 @@ contract ReportNESTRevenueLines is TrustedCaller, IEVMScriptFactory {
     // -------------
 
     /// @notice Creates EVMScript to report revenue of one or more revenue lines
+    /// @dev The allowance of every reported line must still be valid at enactment, which lands
+    ///      at least the motion duration after creation
     /// @param _creator Address who creates EVMScript
-    /// @param _evmScriptCallData Encoded RevenueReport[] where each item is
-    ///    (bytes32 lineId, uint256 periodStart, uint256 periodEnd, uint256 revenueUSD),
-    ///    revenueUSD 1e18-scaled, items in strictly ascending lineId order
+    /// @param _evmScriptCallData Encoded `RevenueReport[]`, one item per revenue line in strictly
+    ///    ascending `lineId` order. `revenueUSD` is 1e18-scaled USD
     function createEVMScript(address _creator, bytes calldata _evmScriptCallData)
         external
         view
@@ -76,13 +78,10 @@ contract ReportNESTRevenueLines is TrustedCaller, IEVMScriptFactory {
         _validateReports(reports);
 
         bytes[] memory reportsCallData = new bytes[](reports.length);
-        for (uint256 i = 0; i < reports.length; ++i) {
-            reportsCallData[i] = abi.encode(
-                reports[i].lineId,
-                reports[i].periodStart,
-                reports[i].periodEnd,
-                reports[i].revenueUSD
-            );
+        for (uint256 i; i < reports.length; ++i) {
+            RevenueReport memory report = reports[i];
+            reportsCallData[i] =
+                abi.encode(report.lineId, report.periodStart, report.periodEnd, report.revenueUSD);
         }
 
         return EVMScriptCreator.createEVMScript(
@@ -115,28 +114,27 @@ contract ReportNESTRevenueLines is TrustedCaller, IEVMScriptFactory {
         return abi.decode(_evmScriptCallData, (RevenueReport[]));
     }
 
+    /// @dev Repeats the checks of `ReportedRevenueSource.reportRevenue` against the source's
+    ///      current state, so a report the source would reject fails at motion creation, and at
+    ///      enactment when the source's state changed meanwhile, since Easy Track re-creates the
+    ///      script there.
     function _validateReports(RevenueReport[] memory _reports) private view {
         require(_reports.length > 0, ERROR_EMPTY_REPORTS);
 
-        for (uint256 i = 0; i < _reports.length; ++i) {
+        for (uint256 i; i < _reports.length; ++i) {
             RevenueReport memory report = _reports[i];
 
             require(i == 0 || report.lineId > _reports[i - 1].lineId, ERROR_LINE_IDS_NOT_SORTED);
+            require(report.periodEnd > report.periodStart, ERROR_PERIOD_END_NOT_AFTER_START);
+            require(report.periodEnd <= block.timestamp, ERROR_PERIOD_END_IN_FUTURE);
 
-            // forge-lint: disable-start(unused-return)
-            (, uint256 maxDailyRevenueUSD, uint256 lastReportedPeriodEnd,) =
+            (, uint128 allowanceUSD, uint64 allowanceExpiresAt, uint64 lastReportedPeriodEnd,) =
                 REPORTED_REVENUE_SOURCE.revenueLines(report.lineId);
-            // forge-lint: disable-end(unused-return)
             require(lastReportedPeriodEnd != 0, ERROR_REVENUE_LINE_DOES_NOT_EXIST);
             require(report.periodStart == lastReportedPeriodEnd, ERROR_PERIOD_START_MISMATCH);
-            require(report.periodEnd > report.periodStart, ERROR_PERIOD_END_NOT_AFTER_START);
-            // forge-lint: disable-next-line(block-timestamp)
-            require(report.periodEnd <= block.timestamp, ERROR_PERIOD_END_IN_FUTURE);
-            require(
-                report.revenueUSD
-                    <= (maxDailyRevenueUSD * (report.periodEnd - report.periodStart)) / 1 days,
-                ERROR_REVENUE_EXCEEDS_LIMIT
-            );
+            require(allowanceExpiresAt != 0, ERROR_NO_ALLOWANCE);
+            require(block.timestamp <= allowanceExpiresAt, ERROR_ALLOWANCE_EXPIRED);
+            require(report.revenueUSD <= allowanceUSD, ERROR_REVENUE_EXCEEDS_ALLOWANCE);
         }
     }
 }
