@@ -186,3 +186,16 @@ interface IVaultsAdapterFactory {
 interface IUpdateVaultsFeesInOperatorGrid is IVaultsAdapterFactory {
     function lidoLocator() external view returns (address);
 }
+
+interface IReportNESTRevenueLines {
+    struct RevenueReport {
+        bytes32 lineId;
+        uint64 periodStart;
+        uint64 periodEnd;
+        uint128 revenueUSD;
+    }
+
+    function trustedCaller() external view returns (address);
+
+    function REPORTED_REVENUE_SOURCE() external view returns (address);
+}
