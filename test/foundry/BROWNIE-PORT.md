@@ -21,6 +21,7 @@
 | `tests/integration/test_operator_grid_happy_path.py`, `test_vault_hub_happy_path.py` | `scenario/vaults/` |
 | `tests/integration/test_set_deposits_reserve_target_happy_path.py` | `scenario/lido/SetDepositsReserveTargetFreshFactory.t.sol` |
 | `tests/scenario/test_set_deposits_reserve_target_scenario.py` | `scenario/lido/SetDepositsReserveTarget.t.sol` |
+| `tests/integration/lido_lend/` | `scenario/lend/`, on the live mainnet protocol in place of the local stubs |
 | `tests/scenario/test_dvt_*.py` | `scenario/sdvt/` |
 | `tests/scenario/*_scenario.py` of the staking router and staking module factories | `scenario/sr/`, `scenario/sm/` |
 | `tests/scripts/` | `scenario/aragon/DeployScript.t.sol`, `scenario/aragon/ExecutorPermissions.t.sol`, see the scripts section |
