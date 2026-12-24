@@ -27,8 +27,8 @@ library Lido {
         address callsScript;
         address ldo;
         address locator;
-        /// @dev the Easy Track EVMScriptExecutor live on the chain
-        address evmScriptExecutor;
+        /// @dev the Easy Track live on the chain
+        address easyTrack;
     }
 
     /// @dev `Permission`: an app and a role by the name of its `<ROLE>()` getter
@@ -57,7 +57,7 @@ library Lido {
                 callsScript: 0xfB3cB48d81eC8c7f2013a8dc9fA46D2D48112c3A,
                 ldo: 0xEf2573966D009CcEA0Fc74451dee2193564198dc,
                 locator: 0xe2EF9536DAAAEBFf5b1c130957AB3E80056b06D8,
-                evmScriptExecutor: 0x79a20FD0FA36453B2F45eAbab19bfef43575Ba9E
+                easyTrack: 0x284D91a7D47850d21A6DEaaC6E538AC7E5E6fc2a
             });
         }
 
@@ -72,7 +72,7 @@ library Lido {
                 callsScript: 0x5cEb19e1890f677c3676d5ecDF7c501eBA01A054,
                 ldo: 0x5A98FcBEA516Cf06857215779Fd812CA3beF1B32,
                 locator: 0xC1d0b3DE6792Bf6b4b37EccdcC24e45978Cfd2Eb,
-                evmScriptExecutor: 0xFE5986E06210aC1eCC1aDCafc0cc7f8D63B3F977
+                easyTrack: 0xF0211b7660680B49De1A7E9f25C65660F0a13Fea
             });
         }
 

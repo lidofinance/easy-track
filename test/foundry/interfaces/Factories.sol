@@ -200,13 +200,15 @@ interface IExecuteTreasuryRoleTransactions {
 
     function raiseCounter() external;
 
-    function counter() external view returns (uint256);
+    function MAX_WRITES() external view returns (uint256);
 
-    function policyVersion() external view returns (uint256);
+    function counter() external view returns (uint128);
+
+    function policyVersion() external view returns (uint128);
 
     function trustedCaller() external view returns (address);
 
-    function evmScriptExecutor() external view returns (address);
+    function easyTrack() external view returns (address);
 
     function emergencySafe() external view returns (address);
 

@@ -5,18 +5,21 @@ pragma solidity 0.8.6;
 
 import "../TrustedCaller.sol";
 import "../libraries/EVMScriptCreator.sol";
+import "../interfaces/IEasyTrack.sol";
 import "../interfaces/IEVMScriptFactory.sol";
 import "../interfaces/IRoles.sol";
 
 /// @author TheDZhon, katamarinaki
-/// @notice Creates EVMScript that executes a batch of calls through the four Zodiac Roles
-/// modifiers of the Lido DAO Active Treasury Management vault. The factory does not restrict
-/// what a call does: the modifier rejects any call the role's permissions do not allow.
-/// @dev A motion carries the `counter` and, if it changes a modifier's policy, the
-/// `policyVersion` it was created at, and reverts at enactment if either has changed.
+/// @notice Creates EVMScript that executes a batch of role transactions, called writes, through
+/// the four Zodiac Roles modifiers of the Lido DAO Active Treasury Management vault. Of a write,
+/// the factory checks only that it names one of the four modifiers. The modifier decides whether
+/// the role allows the write.
+/// @dev A motion carries the `counter` and the `policyVersion` it was created at. The counter
+/// always binds, and the policy version binds when a write's `to` is one of the four modifiers.
+/// Call data with a stale counter or policy version is rejected at creation and at enactment.
 contract ExecuteTreasuryRoleTransactions is TrustedCaller, IEVMScriptFactory {
-    /// @notice A call to `to` with `data`, executed through `modifier_` under `role`.
-    /// Always sent with zero value and never as a delegatecall.
+    /// @notice A write calls `to` with `data` through `modifier_` under `role`. It is always sent
+    /// with zero value and never as a delegatecall.
     struct Write {
         address modifier_;
         bytes32 role;
@@ -24,9 +27,10 @@ contract ExecuteTreasuryRoleTransactions is TrustedCaller, IEVMScriptFactory {
         bytes data;
     }
 
+    /// @notice Addresses the factory is deployed with
     struct Config {
         address trustedCaller;
-        address evmScriptExecutor;
+        address easyTrack;
         address emergencySafe;
         address voting;
         address operatorModifier;
@@ -39,14 +43,20 @@ contract ExecuteTreasuryRoleTransactions is TrustedCaller, IEVMScriptFactory {
     // EVENTS
     // -------------
 
-    event CounterRaised(uint256 counter, address by);
-    event PolicyVersionSet(uint256 version);
+    event CounterRaised(uint256 _counter, address indexed _caller);
+    event PolicyVersionRaised(uint256 _policyVersion);
 
     // -------------
     // ERRORS
     // -------------
 
-    string private constant ERROR_ZERO_ADDRESS = "ZERO_ADDRESS";
+    string private constant ERROR_ZERO_EASY_TRACK = "ZERO_EASY_TRACK";
+    string private constant ERROR_ZERO_EMERGENCY_SAFE = "ZERO_EMERGENCY_SAFE";
+    string private constant ERROR_ZERO_VOTING = "ZERO_VOTING";
+    string private constant ERROR_ZERO_OPERATOR_MODIFIER = "ZERO_OPERATOR_MODIFIER";
+    string private constant ERROR_ZERO_SAFETY_MODIFIER = "ZERO_SAFETY_MODIFIER";
+    string private constant ERROR_ZERO_ORDERS_MODIFIER = "ZERO_ORDERS_MODIFIER";
+    string private constant ERROR_ZERO_FIRST_LOSS_MODIFIER = "ZERO_FIRST_LOSS_MODIFIER";
     string private constant ERROR_DUPLICATE_MODIFIER = "DUPLICATE_MODIFIER";
     string private constant ERROR_ONLY_EVM_SCRIPT_EXECUTOR = "ONLY_EVM_SCRIPT_EXECUTOR";
     string private constant ERROR_NOT_ALLOWED_TO_RAISE_COUNTER = "NOT_ALLOWED_TO_RAISE_COUNTER";
@@ -61,17 +71,20 @@ contract ExecuteTreasuryRoleTransactions is TrustedCaller, IEVMScriptFactory {
     // CONSTANTS
     // -------------
 
+    /// @notice Largest number of writes one motion may carry. The bound limits the write count
+    /// only and does not guarantee that the motion fits the block gas limit at enactment.
     uint256 public constant MAX_WRITES = 64;
 
     // -------------
     // IMMUTABLES
     // -------------
 
-    /// @notice Address of EVMScriptExecutor, the only caller of `applyMotion`
-    address public immutable evmScriptExecutor;
+    /// @notice Address of the Easy Track contract, whose EVMScriptExecutor is the only caller
+    /// of `applyMotion`
+    IEasyTrack public immutable easyTrack;
     /// @notice Address of the emergency Safe, which can raise the counter
     address public immutable emergencySafe;
-    /// @notice Address of Aragon Voting, which can also raise the counter
+    /// @notice Address of the Aragon Voting contract, which can also raise the counter
     address public immutable voting;
     /// @notice Address of the operator Roles modifier
     address public immutable operatorModifier;
@@ -87,22 +100,22 @@ contract ExecuteTreasuryRoleTransactions is TrustedCaller, IEVMScriptFactory {
     // -------------
 
     /// @notice Counter that every motion must match
-    uint256 public counter;
+    uint128 public counter;
     /// @notice Number of enacted motions with a write whose `to` is one of the four modifiers
-    uint256 public policyVersion;
+    uint128 public policyVersion;
 
     // -------------
     // CONSTRUCTOR
     // -------------
 
     constructor(Config memory _config) TrustedCaller(_config.trustedCaller) {
-        require(_config.evmScriptExecutor != address(0), ERROR_ZERO_ADDRESS);
-        require(_config.emergencySafe != address(0), ERROR_ZERO_ADDRESS);
-        require(_config.voting != address(0), ERROR_ZERO_ADDRESS);
-        require(_config.operatorModifier != address(0), ERROR_ZERO_ADDRESS);
-        require(_config.safetyModifier != address(0), ERROR_ZERO_ADDRESS);
-        require(_config.ordersModifier != address(0), ERROR_ZERO_ADDRESS);
-        require(_config.firstLossModifier != address(0), ERROR_ZERO_ADDRESS);
+        require(_config.easyTrack != address(0), ERROR_ZERO_EASY_TRACK);
+        require(_config.emergencySafe != address(0), ERROR_ZERO_EMERGENCY_SAFE);
+        require(_config.voting != address(0), ERROR_ZERO_VOTING);
+        require(_config.operatorModifier != address(0), ERROR_ZERO_OPERATOR_MODIFIER);
+        require(_config.safetyModifier != address(0), ERROR_ZERO_SAFETY_MODIFIER);
+        require(_config.ordersModifier != address(0), ERROR_ZERO_ORDERS_MODIFIER);
+        require(_config.firstLossModifier != address(0), ERROR_ZERO_FIRST_LOSS_MODIFIER);
 
         require(
             _config.operatorModifier != _config.safetyModifier
@@ -114,7 +127,7 @@ contract ExecuteTreasuryRoleTransactions is TrustedCaller, IEVMScriptFactory {
             ERROR_DUPLICATE_MODIFIER
         );
 
-        evmScriptExecutor = _config.evmScriptExecutor;
+        easyTrack = IEasyTrack(_config.easyTrack);
         emergencySafe = _config.emergencySafe;
         voting = _config.voting;
         operatorModifier = _config.operatorModifier;
@@ -139,23 +152,25 @@ contract ExecuteTreasuryRoleTransactions is TrustedCaller, IEVMScriptFactory {
         returns (bytes memory)
     {
         _validateInputData(_evmScriptCallData);
+
         return EVMScriptCreator.createEVMScript(
             address(this), this.applyMotion.selector, abi.encode(_evmScriptCallData)
         );
     }
 
-    /// @notice Executes the motion's writes in order and reverts if a modifier rejects any of them
+    /// @notice Raises `policyVersion` when a write targets a modifier, then executes the motion's
+    /// writes in order and reverts if a modifier refuses a write or the call of a write fails
+    /// @dev The `WRITE_FAILED` require covers a modifier that returns false on a failed inner
+    /// call. A modifier that runs Roles 2.1.1 reverts with `ModuleTransactionFailed` instead, so
+    /// the require never fires on it.
     /// @param _evmScriptCallData Encoded as in `createEVMScript`
     function applyMotion(bytes calldata _evmScriptCallData) external {
-        require(msg.sender == evmScriptExecutor, ERROR_ONLY_EVM_SCRIPT_EXECUTOR);
+        require(msg.sender == easyTrack.evmScriptExecutor(), ERROR_ONLY_EVM_SCRIPT_EXECUTOR);
 
-        (Write[] memory writes, bool isPolicyWrite) = _validateInputData(_evmScriptCallData);
-        if (isPolicyWrite) {
-            policyVersion += 1;
-            emit PolicyVersionSet(policyVersion);
-        }
+        (Write[] memory writes, bool hasPolicyWrite) = _validateInputData(_evmScriptCallData);
+        if (hasPolicyWrite) emit PolicyVersionRaised(++policyVersion);
 
-        for (uint256 i = 0; i < writes.length; i++) {
+        for (uint256 i; i < writes.length; ++i) {
             Write memory write = writes[i];
             bool success = IRoles(write.modifier_)
                 .execTransactionWithRole(write.to, 0, write.data, 0, write.role, true);
@@ -164,19 +179,20 @@ contract ExecuteTreasuryRoleTransactions is TrustedCaller, IEVMScriptFactory {
     }
 
     /// @notice Raises the counter. Pending motions can no longer be enacted, but stay listed in
-    /// Easy Track until cancelled there.
+    /// the Easy Track contract until cancelled there.
     function raiseCounter() external {
         require(
             msg.sender == emergencySafe || msg.sender == voting, ERROR_NOT_ALLOWED_TO_RAISE_COUNTER
         );
-        counter += 1;
-        emit CounterRaised(counter, msg.sender);
+
+        emit CounterRaised(++counter, msg.sender);
     }
 
     /// @notice Decodes call data used by createEVMScript method
     /// @param _evmScriptCallData Encoded as in `createEVMScript`
     /// @return motionCounter Counter value the motion was created at
-    /// @return motionPolicyVersion Policy version the motion was created at
+    /// @return motionPolicyVersion Policy version the motion was created at, which binds only
+    /// when a write targets a modifier
     /// @return writes Writes to execute
     function decodeEVMScriptCallData(bytes calldata _evmScriptCallData)
         external
@@ -186,9 +202,10 @@ contract ExecuteTreasuryRoleTransactions is TrustedCaller, IEVMScriptFactory {
         return _decodeEVMScriptCallData(_evmScriptCallData);
     }
 
-    /// @notice Returns the permissions to pass to `addEVMScriptFactory` when registering this
-    /// factory in Easy Track: its own `applyMotion`
-    function addressBook() public view returns (bytes memory) {
+    /// @notice Returns the address book of this factory, the packed pair of its own address and
+    /// the `applyMotion` selector, which `addEVMScriptFactory` takes when registering the
+    /// factory in the Easy Track contract
+    function addressBook() external view returns (bytes memory) {
         return abi.encodePacked(address(this), this.applyMotion.selector);
     }
 
@@ -207,22 +224,24 @@ contract ExecuteTreasuryRoleTransactions is TrustedCaller, IEVMScriptFactory {
     function _validateInputData(bytes calldata _evmScriptCallData)
         private
         view
-        returns (Write[] memory writes, bool isPolicyWrite)
+        returns (Write[] memory writes, bool hasPolicyWrite)
     {
         uint256 motionCounter;
         uint256 motionPolicyVersion;
         (motionCounter, motionPolicyVersion, writes) = _decodeEVMScriptCallData(_evmScriptCallData);
 
-        require(motionCounter == counter, ERROR_STALE_COUNTER);
         require(writes.length != 0, ERROR_NO_WRITES);
         require(writes.length <= MAX_WRITES, ERROR_TOO_MANY_WRITES);
+        require(motionCounter == counter, ERROR_STALE_COUNTER);
 
-        for (uint256 i = 0; i < writes.length; i++) {
-            require(_isModifier(writes[i].modifier_), ERROR_UNKNOWN_MODIFIER);
-            if (_isModifier(writes[i].to)) isPolicyWrite = true;
+        for (uint256 i; i < writes.length; ++i) {
+            Write memory write = writes[i];
+            require(_isModifier(write.modifier_), ERROR_UNKNOWN_MODIFIER);
+
+            if (_isModifier(write.to)) hasPolicyWrite = true;
         }
 
-        require(!isPolicyWrite || motionPolicyVersion == policyVersion, ERROR_STALE_POLICY_VERSION);
+        require(!hasPolicyWrite || motionPolicyVersion == policyVersion, ERROR_STALE_POLICY_VERSION);
     }
 
     function _isModifier(address _account) private view returns (bool) {

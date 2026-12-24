@@ -602,8 +602,8 @@ interface IModuleProxyFactory {
         returns (address proxy);
 }
 
-/// @notice A Zodiac Roles v2 modifier: the setup and the role configuration
-///         its owner makes.
+/// @notice A Zodiac Roles v2 modifier: the setup, the role configuration its owner makes and
+///         the execution a role member calls.
 interface IRoles {
     /// @dev `initParams` is `abi.encode(owner, avatar, target)`
     function setUp(bytes memory initParams) external;
@@ -611,12 +611,23 @@ interface IRoles {
     function assignRoles(address module, bytes32[] calldata roleKeys, bool[] calldata memberOf)
         external;
 
+    function allowTarget(bytes32 roleKey, address targetAddress, uint8 options) external;
+
     function scopeTarget(bytes32 roleKey, address targetAddress) external;
 
     function allowFunction(bytes32 roleKey, address targetAddress, bytes4 selector, uint8 options)
         external;
 
     function revokeFunction(bytes32 roleKey, address targetAddress, bytes4 selector) external;
+
+    function execTransactionWithRole(
+        address to,
+        uint256 value,
+        bytes calldata data,
+        uint8 operation,
+        bytes32 roleKey,
+        bool shouldRevert
+    ) external returns (bool success);
 
     function isModuleEnabled(address module) external view returns (bool);
 }

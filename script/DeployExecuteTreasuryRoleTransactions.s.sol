@@ -8,13 +8,14 @@ import {EasyTrackScript} from "script/helpers/EasyTrackScript.sol";
 import {Lido} from "script/helpers/Lido.sol";
 
 /// @notice Deploys `ExecuteTreasuryRoleTransactions`. `run` reads the trusted caller, the
-///         emergency Safe and the four modifiers from the environment, takes the executor and
-///         Voting from the chain's addresses, and records the deployment.
+///         emergency Safe and the four modifiers from the environment, takes Easy Track and
+///         Voting from the chain's addresses, and records the deployment. `deploy` deploys the
+///         factory for a given config and records nothing.
 contract DeployExecuteTreasuryRoleTransactions is EasyTrackScript {
-    /// @dev The factory's `Config`, its one constructor argument
+    /// @dev Mirrors the factory's `Config`, which is its one constructor argument
     struct Config {
         address trustedCaller;
-        address evmScriptExecutor;
+        address easyTrack;
         address emergencySafe;
         address voting;
         address operatorModifier;
@@ -27,7 +28,7 @@ contract DeployExecuteTreasuryRoleTransactions is EasyTrackScript {
         Lido.DAO memory dao = Lido.dao();
         Config memory config = Config({
             trustedCaller: vm.envAddress("TRUSTED_CALLER"),
-            evmScriptExecutor: dao.evmScriptExecutor,
+            easyTrack: dao.easyTrack,
             emergencySafe: vm.envAddress("EMERGENCY_SAFE"),
             voting: dao.voting,
             operatorModifier: vm.envAddress("OPERATOR_MODIFIER"),
@@ -39,13 +40,20 @@ contract DeployExecuteTreasuryRoleTransactions is EasyTrackScript {
         console.log("Chain ID", block.chainid);
         console.log("Deployer", msg.sender);
         console.log("Trusted caller", config.trustedCaller);
-        console.log("EVMScript executor", config.evmScriptExecutor);
+        console.log("Easy Track", config.easyTrack);
         console.log("Emergency Safe", config.emergencySafe);
         console.log("Voting", config.voting);
         console.log("Operator modifier", config.operatorModifier);
         console.log("Safety modifier", config.safetyModifier);
         console.log("Orders modifier", config.ordersModifier);
         console.log("First-loss modifier", config.firstLossModifier);
+
+        _requireCode(config.trustedCaller, "TRUSTED_CALLER");
+        _requireCode(config.emergencySafe, "EMERGENCY_SAFE");
+        _requireCode(config.operatorModifier, "OPERATOR_MODIFIER");
+        _requireCode(config.safetyModifier, "SAFETY_MODIFIER");
+        _requireCode(config.ordersModifier, "ORDERS_MODIFIER");
+        _requireCode(config.firstLossModifier, "FIRST_LOSS_MODIFIER");
 
         vm.startBroadcast();
         address factory = deploy(config);
@@ -62,11 +70,16 @@ contract DeployExecuteTreasuryRoleTransactions is EasyTrackScript {
         return _deployArtifact("ExecuteTreasuryRoleTransactions", abi.encode(config));
     }
 
-    /// @dev The config's fields in constructor order, for the deployment record
+    /// @dev Reverts when the address read from the environment variable `name` has no code
+    function _requireCode(address account, string memory name) private view {
+        require(account.code.length != 0, string.concat(name, " has no code"));
+    }
+
+    /// @dev Returns the config's fields in constructor order for the deployment record
     function _fields(Config memory config) private pure returns (address[] memory fields) {
         fields = new address[](8);
         fields[0] = config.trustedCaller;
-        fields[1] = config.evmScriptExecutor;
+        fields[1] = config.easyTrack;
         fields[2] = config.emergencySafe;
         fields[3] = config.voting;
         fields[4] = config.operatorModifier;

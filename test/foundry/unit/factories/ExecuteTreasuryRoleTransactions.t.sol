@@ -7,11 +7,13 @@ import {Test, Vm} from "forge-std/Test.sol";
 import {
     ExecuteTreasuryRoleTransactions
 } from "contracts/EVMScriptFactories/ExecuteTreasuryRoleTransactions.sol";
+import {EasyTrackStub} from "test/foundry/unit/stubs/EasyTrackStub.sol";
 import {RolesStub} from "test/foundry/unit/stubs/RolesStub.sol";
+import {EVMScripts} from "test/foundry/unit/helpers/EVMScripts.sol";
 
 contract ExecuteTreasuryRoleTransactionsTest is Test {
-    event CounterRaised(uint256 counter, address by);
-    event PolicyVersionSet(uint256 version);
+    event CounterRaised(uint256 _counter, address indexed _caller);
+    event PolicyVersionRaised(uint256 _policyVersion);
     event ExecTransactionWithRole(
         address to, uint256 value, bytes data, uint8 operation, bytes32 roleKey, bool shouldRevert
     );
@@ -21,49 +23,76 @@ contract ExecuteTreasuryRoleTransactionsTest is Test {
     bytes32 internal constant GOVERNANCE_ROLE = keccak256("governance");
     bytes32 internal constant PAYOUT_ROLE = keccak256("payout");
 
+    /// @dev Roles v2 reports `Status.FunctionNotAllowed` with the refused selector as the info
+    uint8 internal constant FUNCTION_NOT_ALLOWED = 3;
+
     address internal trustedCaller = makeAddr("trustedCaller");
     address internal executor = makeAddr("executor");
+    address internal newExecutor = makeAddr("newExecutor");
     address internal emergencySafe = makeAddr("emergencySafe");
     address internal voting = makeAddr("voting");
     address internal stranger = makeAddr("stranger");
     address internal target = makeAddr("target");
 
+    EasyTrackStub internal easyTrack;
     RolesStub internal operatorModifier;
     RolesStub internal safetyModifier;
     RolesStub internal ordersModifier;
     RolesStub internal firstLossModifier;
 
-    ExecuteTreasuryRoleTransactions internal factory;
+    ExecuteTreasuryRoleTransactions internal executeTreasuryRoleTransactions;
 
     function setUp() public {
+        easyTrack = new EasyTrackStub();
+        easyTrack.setEVMScriptExecutor(executor);
+
         operatorModifier = new RolesStub();
         safetyModifier = new RolesStub();
         ordersModifier = new RolesStub();
         firstLossModifier = new RolesStub();
 
-        factory = new ExecuteTreasuryRoleTransactions(_config());
+        executeTreasuryRoleTransactions = new ExecuteTreasuryRoleTransactions(_config());
 
+        vm.label(address(easyTrack), "easyTrack");
         vm.label(address(operatorModifier), "operatorModifier");
         vm.label(address(safetyModifier), "safetyModifier");
         vm.label(address(ordersModifier), "ordersModifier");
         vm.label(address(firstLossModifier), "firstLossModifier");
-        vm.label(address(factory), "executeTreasuryRoleTransactions");
+        vm.label(address(executeTreasuryRoleTransactions), "executeTreasuryRoleTransactions");
     }
 
     // --- constructor ---
 
     function test_SetsInitialState() external view {
-        assertEq(factory.trustedCaller(), trustedCaller, "trustedCaller");
-        assertEq(factory.evmScriptExecutor(), executor, "executor");
-        assertEq(factory.emergencySafe(), emergencySafe, "emergencySafe");
-        assertEq(factory.voting(), voting, "voting");
-        assertEq(factory.operatorModifier(), address(operatorModifier), "operatorModifier");
-        assertEq(factory.safetyModifier(), address(safetyModifier), "safetyModifier");
-        assertEq(factory.ordersModifier(), address(ordersModifier), "ordersModifier");
-        assertEq(factory.firstLossModifier(), address(firstLossModifier), "firstLossModifier");
-        assertEq(factory.MAX_WRITES(), MAX_WRITES, "MAX_WRITES");
-        assertEq(factory.counter(), 0, "counter");
-        assertEq(factory.policyVersion(), 0, "policyVersion");
+        assertEq(executeTreasuryRoleTransactions.trustedCaller(), trustedCaller, "trustedCaller");
+        assertEq(
+            address(executeTreasuryRoleTransactions.easyTrack()), address(easyTrack), "easyTrack"
+        );
+        assertEq(executeTreasuryRoleTransactions.emergencySafe(), emergencySafe, "emergencySafe");
+        assertEq(executeTreasuryRoleTransactions.voting(), voting, "voting");
+        assertEq(
+            executeTreasuryRoleTransactions.operatorModifier(),
+            address(operatorModifier),
+            "operatorModifier"
+        );
+        assertEq(
+            executeTreasuryRoleTransactions.safetyModifier(),
+            address(safetyModifier),
+            "safetyModifier"
+        );
+        assertEq(
+            executeTreasuryRoleTransactions.ordersModifier(),
+            address(ordersModifier),
+            "ordersModifier"
+        );
+        assertEq(
+            executeTreasuryRoleTransactions.firstLossModifier(),
+            address(firstLossModifier),
+            "firstLossModifier"
+        );
+        assertEq(executeTreasuryRoleTransactions.MAX_WRITES(), MAX_WRITES, "MAX_WRITES");
+        assertEq(executeTreasuryRoleTransactions.counter(), 0, "counter");
+        assertEq(executeTreasuryRoleTransactions.policyVersion(), 0, "policyVersion");
     }
 
     function test_RevertWhen_TrustedCallerIsZero() external {
@@ -74,11 +103,11 @@ contract ExecuteTreasuryRoleTransactionsTest is Test {
         new ExecuteTreasuryRoleTransactions(config);
     }
 
-    function test_RevertWhen_ExecutorIsZero() external {
+    function test_RevertWhen_EasyTrackIsZero() external {
         ExecuteTreasuryRoleTransactions.Config memory config = _config();
-        config.evmScriptExecutor = address(0);
+        config.easyTrack = address(0);
 
-        vm.expectRevert("ZERO_ADDRESS");
+        vm.expectRevert("ZERO_EASY_TRACK");
         new ExecuteTreasuryRoleTransactions(config);
     }
 
@@ -86,7 +115,7 @@ contract ExecuteTreasuryRoleTransactionsTest is Test {
         ExecuteTreasuryRoleTransactions.Config memory config = _config();
         config.emergencySafe = address(0);
 
-        vm.expectRevert("ZERO_ADDRESS");
+        vm.expectRevert("ZERO_EMERGENCY_SAFE");
         new ExecuteTreasuryRoleTransactions(config);
     }
 
@@ -94,7 +123,7 @@ contract ExecuteTreasuryRoleTransactionsTest is Test {
         ExecuteTreasuryRoleTransactions.Config memory config = _config();
         config.voting = address(0);
 
-        vm.expectRevert("ZERO_ADDRESS");
+        vm.expectRevert("ZERO_VOTING");
         new ExecuteTreasuryRoleTransactions(config);
     }
 
@@ -102,7 +131,7 @@ contract ExecuteTreasuryRoleTransactionsTest is Test {
         ExecuteTreasuryRoleTransactions.Config memory config = _config();
         config.operatorModifier = address(0);
 
-        vm.expectRevert("ZERO_ADDRESS");
+        vm.expectRevert("ZERO_OPERATOR_MODIFIER");
         new ExecuteTreasuryRoleTransactions(config);
     }
 
@@ -110,7 +139,7 @@ contract ExecuteTreasuryRoleTransactionsTest is Test {
         ExecuteTreasuryRoleTransactions.Config memory config = _config();
         config.safetyModifier = address(0);
 
-        vm.expectRevert("ZERO_ADDRESS");
+        vm.expectRevert("ZERO_SAFETY_MODIFIER");
         new ExecuteTreasuryRoleTransactions(config);
     }
 
@@ -118,7 +147,7 @@ contract ExecuteTreasuryRoleTransactionsTest is Test {
         ExecuteTreasuryRoleTransactions.Config memory config = _config();
         config.ordersModifier = address(0);
 
-        vm.expectRevert("ZERO_ADDRESS");
+        vm.expectRevert("ZERO_ORDERS_MODIFIER");
         new ExecuteTreasuryRoleTransactions(config);
     }
 
@@ -126,14 +155,14 @@ contract ExecuteTreasuryRoleTransactionsTest is Test {
         ExecuteTreasuryRoleTransactions.Config memory config = _config();
         config.firstLossModifier = address(0);
 
-        vm.expectRevert("ZERO_ADDRESS");
+        vm.expectRevert("ZERO_FIRST_LOSS_MODIFIER");
         new ExecuteTreasuryRoleTransactions(config);
     }
 
-    /// @dev Each of the six pairs of modifiers, the second set to the first
+    /// @dev Covers each of the six pairs of modifiers, with the second set to the first
     function test_RevertWhen_ModifiersAreNotDistinct() external {
-        for (uint256 i = 0; i < 4; i++) {
-            for (uint256 j = i + 1; j < 4; j++) {
+        for (uint256 i; i < 4; ++i) {
+            for (uint256 j = i + 1; j < 4; ++j) {
                 address[4] memory modifiers = _modifiers();
                 modifiers[j] = modifiers[i];
 
@@ -147,13 +176,22 @@ contract ExecuteTreasuryRoleTransactionsTest is Test {
 
     function test_CreatesEVMScript() external view {
         bytes memory callData = _callData(0, 0, _single(_policyWrite()));
-        bytes memory call = abi.encodeWithSignature("applyMotion(bytes)", callData);
 
-        bytes memory evmScript = factory.createEVMScript(trustedCaller, callData);
+        bytes memory evmScript =
+            executeTreasuryRoleTransactions.createEVMScript(trustedCaller, callData);
+
+        assertEq(evmScript, _applyMotionScript(callData), "evmScript");
+    }
+
+    function test_CreatesEVMScriptAtRaisedCounter() external {
+        vm.prank(emergencySafe);
+        executeTreasuryRoleTransactions.raiseCounter();
+
+        bytes memory callData = _callData(1, 0, _single(_actionWrite()));
 
         assertEq(
-            evmScript,
-            abi.encodePacked(bytes4(0x00000001), address(factory), uint32(call.length), call),
+            executeTreasuryRoleTransactions.createEVMScript(trustedCaller, callData),
+            _applyMotionScript(callData),
             "evmScript"
         );
     }
@@ -161,27 +199,29 @@ contract ExecuteTreasuryRoleTransactionsTest is Test {
     function test_AcceptsMaxWrites() external view {
         ExecuteTreasuryRoleTransactions.Write[] memory writes =
             new ExecuteTreasuryRoleTransactions.Write[](MAX_WRITES);
-        for (uint256 i = 0; i < writes.length; i++) {
+        for (uint256 i; i < writes.length; ++i) {
             writes[i] = _actionWrite();
         }
+
         bytes memory callData = _callData(0, 0, writes);
-        bytes memory call = abi.encodeWithSignature("applyMotion(bytes)", callData);
 
         assertEq(
-            factory.createEVMScript(trustedCaller, callData),
-            abi.encodePacked(bytes4(0x00000001), address(factory), uint32(call.length), call),
+            executeTreasuryRoleTransactions.createEVMScript(trustedCaller, callData),
+            _applyMotionScript(callData),
             "evmScript"
         );
     }
 
     function test_RevertWhen_CreatorIsNotTrusted() external {
         vm.expectRevert("CALLER_IS_FORBIDDEN");
-        factory.createEVMScript(stranger, _callData(0, 0, _single(_actionWrite())));
+        executeTreasuryRoleTransactions.createEVMScript(
+            stranger, _callData(0, 0, _single(_actionWrite()))
+        );
     }
 
     function test_RevertWhen_NoWrites() external {
         vm.expectRevert("NO_WRITES");
-        factory.createEVMScript(
+        executeTreasuryRoleTransactions.createEVMScript(
             trustedCaller, _callData(0, 0, new ExecuteTreasuryRoleTransactions.Write[](0))
         );
     }
@@ -189,12 +229,12 @@ contract ExecuteTreasuryRoleTransactionsTest is Test {
     function test_RevertWhen_TooManyWrites() external {
         ExecuteTreasuryRoleTransactions.Write[] memory writes =
             new ExecuteTreasuryRoleTransactions.Write[](MAX_WRITES + 1);
-        for (uint256 i = 0; i < writes.length; i++) {
+        for (uint256 i; i < writes.length; ++i) {
             writes[i] = _actionWrite();
         }
 
         vm.expectRevert("TOO_MANY_WRITES");
-        factory.createEVMScript(trustedCaller, _callData(0, 0, writes));
+        executeTreasuryRoleTransactions.createEVMScript(trustedCaller, _callData(0, 0, writes));
     }
 
     function test_RevertWhen_ModifierIsUnknown() external {
@@ -205,62 +245,79 @@ contract ExecuteTreasuryRoleTransactionsTest is Test {
             ExecuteTreasuryRoleTransactions.Write(stranger, PAYOUT_ROLE, target, hex"12345678");
 
         vm.expectRevert("UNKNOWN_MODIFIER");
-        factory.createEVMScript(trustedCaller, _callData(0, 0, writes));
+        executeTreasuryRoleTransactions.createEVMScript(trustedCaller, _callData(0, 0, writes));
     }
 
     function test_RevertWhen_CounterIsStaleAtCreation() external {
         vm.prank(emergencySafe);
-        factory.raiseCounter();
+        executeTreasuryRoleTransactions.raiseCounter();
 
         vm.expectRevert("STALE_COUNTER");
-        factory.createEVMScript(trustedCaller, _callData(0, 0, _single(_actionWrite())));
-
-        vm.expectRevert("STALE_COUNTER");
-        factory.createEVMScript(trustedCaller, _callData(2, 0, _single(_actionWrite())));
+        executeTreasuryRoleTransactions.createEVMScript(
+            trustedCaller, _callData(0, 0, _single(_actionWrite()))
+        );
     }
 
-    /// @dev A write whose target is any of the four modifiers states the policy version, also
-    /// when it goes through another modifier
+    function test_RevertWhen_CounterIsAheadAtCreation() external {
+        vm.prank(emergencySafe);
+        executeTreasuryRoleTransactions.raiseCounter();
+
+        vm.expectRevert("STALE_COUNTER");
+        executeTreasuryRoleTransactions.createEVMScript(
+            trustedCaller, _callData(2, 0, _single(_actionWrite()))
+        );
+    }
+
+    /// @dev A policy motion is applied first, so a motion created at version 0 is behind
     function test_RevertWhen_PolicyVersionIsStaleAtCreation() external {
+        vm.prank(executor);
+        executeTreasuryRoleTransactions.applyMotion(_callData(0, 0, _single(_policyWrite())));
+
+        vm.expectRevert("STALE_POLICY_VERSION");
+        executeTreasuryRoleTransactions.createEVMScript(
+            trustedCaller, _callData(0, 0, _single(_policyWrite()))
+        );
+    }
+
+    /// @dev A write whose target is any of the four modifiers binds the policy version, also
+    /// when it goes through another modifier
+    function test_RevertWhen_PolicyVersionIsAheadAtCreation() external {
         address[4] memory modifiers = _modifiers();
-        for (uint256 i = 0; i < 4; i++) {
+        for (uint256 i; i < 4; ++i) {
             ExecuteTreasuryRoleTransactions.Write memory write =
                 ExecuteTreasuryRoleTransactions.Write(
                     address(operatorModifier), GOVERNANCE_ROLE, modifiers[i], hex"12345678"
                 );
 
             vm.expectRevert("STALE_POLICY_VERSION");
-            factory.createEVMScript(trustedCaller, _callData(0, 1, _single(write)));
+            executeTreasuryRoleTransactions.createEVMScript(
+                trustedCaller, _callData(0, 1, _single(write))
+            );
         }
     }
 
     /// @dev The policy write comes after an action, so the policy version is not taken from the
     /// first write alone
     function test_RevertWhen_PolicyVersionIsStaleAndPolicyWriteIsNotFirst() external {
-        bytes memory callData = _callData(0, 1, _actionThenPolicy());
-
         vm.expectRevert("STALE_POLICY_VERSION");
-        factory.createEVMScript(trustedCaller, callData);
-
-        vm.prank(executor);
-        vm.expectRevert("STALE_POLICY_VERSION");
-        factory.applyMotion(callData);
+        executeTreasuryRoleTransactions.createEVMScript(
+            trustedCaller, _callData(0, 1, _actionThenPolicy())
+        );
     }
 
     function test_AcceptsAnyPolicyVersionForActions() external view {
         bytes memory callData = _callData(0, 7, _single(_actionWrite()));
-        bytes memory call = abi.encodeWithSignature("applyMotion(bytes)", callData);
 
         assertEq(
-            factory.createEVMScript(trustedCaller, callData),
-            abi.encodePacked(bytes4(0x00000001), address(factory), uint32(call.length), call),
+            executeTreasuryRoleTransactions.createEVMScript(trustedCaller, callData),
+            _applyMotionScript(callData),
             "evmScript"
         );
     }
 
     function test_RevertWhen_CallDataIsMalformed() external {
         vm.expectRevert(bytes(""));
-        factory.createEVMScript(trustedCaller, hex"00");
+        executeTreasuryRoleTransactions.createEVMScript(trustedCaller, hex"00");
     }
 
     // --- applyMotion ---
@@ -272,97 +329,187 @@ contract ExecuteTreasuryRoleTransactionsTest is Test {
         writes[1] = _actionWrite();
         bytes memory callData = _callData(0, 0, writes);
 
-        vm.expectEmit(address(factory));
-        emit PolicyVersionSet(1);
+        vm.expectEmit(address(executeTreasuryRoleTransactions));
+        emit PolicyVersionRaised(1);
+
         vm.expectEmit(address(operatorModifier));
         emit ExecTransactionWithRole(
             address(operatorModifier), 0, writes[0].data, 0, GOVERNANCE_ROLE, true
         );
+
         vm.expectEmit(address(ordersModifier));
         emit ExecTransactionWithRole(target, 0, writes[1].data, 0, PAYOUT_ROLE, true);
 
         vm.prank(executor);
-        factory.applyMotion(callData);
+        executeTreasuryRoleTransactions.applyMotion(callData);
 
-        assertEq(factory.policyVersion(), 1, "policyVersion");
         assertEq(operatorModifier.callsCount(), 1, "operatorModifier calls");
         assertEq(ordersModifier.callsCount(), 1, "ordersModifier calls");
     }
 
-    function test_ActionLeavesPolicyVersion() external {
+    function test_AppliesMaxWrites() external {
+        ExecuteTreasuryRoleTransactions.Write[] memory writes =
+            new ExecuteTreasuryRoleTransactions.Write[](MAX_WRITES);
+        for (uint256 i; i < writes.length; ++i) {
+            writes[i] = _actionWrite();
+        }
+
+        vm.prank(executor);
+        executeTreasuryRoleTransactions.applyMotion(_callData(0, 0, writes));
+
+        assertEq(ordersModifier.callsCount(), MAX_WRITES, "ordersModifier calls");
+    }
+
+    function test_AppliesMotionAtRaisedCounter() external {
+        vm.prank(emergencySafe);
+        executeTreasuryRoleTransactions.raiseCounter();
+
+        vm.prank(executor);
+        executeTreasuryRoleTransactions.applyMotion(_callData(1, 0, _single(_actionWrite())));
+
+        assertEq(ordersModifier.callsCount(), 1, "ordersModifier calls");
+    }
+
+    function test_LeavesPolicyVersionOnAction() external {
         vm.recordLogs();
 
         vm.prank(executor);
-        factory.applyMotion(_callData(0, 0, _single(_actionWrite())));
+        executeTreasuryRoleTransactions.applyMotion(_callData(0, 0, _single(_actionWrite())));
 
         Vm.Log[] memory logs = vm.getRecordedLogs();
         assertEq(logs.length, 1, "only the modifier logs");
         assertEq(logs[0].emitter, address(ordersModifier), "emitter");
-        assertEq(factory.policyVersion(), 0, "policyVersion");
+        assertEq(executeTreasuryRoleTransactions.policyVersion(), 0, "policyVersion");
     }
 
-    function test_PolicyWriteAfterActionBumpsPolicyVersion() external {
+    function test_RaisesPolicyVersionWhenPolicyWriteFollowsAction() external {
         vm.prank(executor);
-        factory.applyMotion(_callData(0, 0, _actionThenPolicy()));
+        executeTreasuryRoleTransactions.applyMotion(_callData(0, 0, _actionThenPolicy()));
 
-        assertEq(factory.policyVersion(), 1, "policyVersion");
+        assertEq(executeTreasuryRoleTransactions.policyVersion(), 1, "policyVersion");
     }
 
-    function test_RevertWhen_ApplyMotionNamesUnknownModifier() external {
+    function test_RaisesPolicyVersionOnEachPolicyMotion() external {
+        vm.startPrank(executor);
+        executeTreasuryRoleTransactions.applyMotion(_callData(0, 0, _single(_policyWrite())));
+        executeTreasuryRoleTransactions.applyMotion(_callData(0, 1, _single(_policyWrite())));
+        vm.stopPrank();
+
+        assertEq(executeTreasuryRoleTransactions.policyVersion(), 2, "policyVersion");
+    }
+
+    /// @dev The operator modifier stands as the executor, so the `applyMotion` it calls from
+    /// inside the write passes the caller check and reaches the policy version check
+    function test_RaisesPolicyVersionBeforeWrites() external {
+        bytes memory callData = _callData(0, 0, _single(_policyWrite()));
+
+        easyTrack.setEVMScriptExecutor(address(operatorModifier));
+        operatorModifier.setNestedMotion(callData);
+
+        vm.prank(address(operatorModifier));
+        executeTreasuryRoleTransactions.applyMotion(callData);
+
+        assertEq(operatorModifier.policyVersionDuringWrite(), 1, "policyVersion during the write");
+        assertEq(
+            operatorModifier.nestedMotionRevertReason(),
+            "STALE_POLICY_VERSION",
+            "nested motion revert reason"
+        );
+    }
+
+    function test_RevertWhen_ModifierIsUnknownAtApply() external {
         ExecuteTreasuryRoleTransactions.Write memory write =
             ExecuteTreasuryRoleTransactions.Write(stranger, PAYOUT_ROLE, target, hex"12345678");
 
         vm.prank(executor);
         vm.expectRevert("UNKNOWN_MODIFIER");
-        factory.applyMotion(_callData(0, 0, _single(write)));
+        executeTreasuryRoleTransactions.applyMotion(_callData(0, 0, _single(write)));
     }
 
     function test_RevertWhen_ApplyMotionCallerIsNotExecutor() external {
         bytes memory callData = _callData(0, 0, _single(_actionWrite()));
         address[4] memory callers = [trustedCaller, emergencySafe, voting, stranger];
 
-        for (uint256 i = 0; i < callers.length; i++) {
+        for (uint256 i; i < callers.length; ++i) {
             vm.prank(callers[i]);
             vm.expectRevert("ONLY_EVM_SCRIPT_EXECUTOR");
-            factory.applyMotion(callData);
+            executeTreasuryRoleTransactions.applyMotion(callData);
         }
     }
 
-    function test_RevertWhen_CounterIsStaleAtApply() external {
-        bytes memory callData = _callData(0, 0, _single(_actionWrite()));
-        factory.createEVMScript(trustedCaller, callData);
+    function test_RevertWhen_ApplyMotionCallerIsReplacedExecutor() external {
+        easyTrack.setEVMScriptExecutor(newExecutor);
 
+        vm.prank(executor);
+        vm.expectRevert("ONLY_EVM_SCRIPT_EXECUTOR");
+        executeTreasuryRoleTransactions.applyMotion(_callData(0, 0, _single(_actionWrite())));
+    }
+
+    function test_AppliesMotionFromNewExecutor() external {
+        easyTrack.setEVMScriptExecutor(newExecutor);
+
+        vm.prank(newExecutor);
+        executeTreasuryRoleTransactions.applyMotion(_callData(0, 0, _single(_actionWrite())));
+
+        assertEq(ordersModifier.callsCount(), 1, "ordersModifier calls");
+    }
+
+    function test_RevertWhen_CounterIsStaleAtApply() external {
         vm.prank(voting);
-        factory.raiseCounter();
+        executeTreasuryRoleTransactions.raiseCounter();
 
         vm.prank(executor);
         vm.expectRevert("STALE_COUNTER");
-        factory.applyMotion(callData);
+        executeTreasuryRoleTransactions.applyMotion(_callData(0, 0, _single(_actionWrite())));
     }
 
-    /// @dev Two policy motions created at the same version: the second fails once the first is
-    /// applied, and an action created at the old version still applies
+    function test_RevertWhen_CounterIsAheadAtApply() external {
+        vm.prank(executor);
+        vm.expectRevert("STALE_COUNTER");
+        executeTreasuryRoleTransactions.applyMotion(_callData(1, 0, _single(_actionWrite())));
+    }
+
+    /// @dev Two policy motions are created at the same version. The second fails once the first
+    /// is applied.
     function test_RevertWhen_PolicyVersionIsStaleAtApply() external {
         bytes memory first = _callData(0, 0, _single(_policyWrite()));
         bytes memory second = _callData(0, 0, _single(_policyWrite()));
+
+        vm.startPrank(executor);
+        executeTreasuryRoleTransactions.applyMotion(first);
+
+        vm.expectRevert("STALE_POLICY_VERSION");
+        executeTreasuryRoleTransactions.applyMotion(second);
+        vm.stopPrank();
+
+        assertEq(executeTreasuryRoleTransactions.policyVersion(), 1, "policyVersion");
+    }
+
+    /// @dev An action created before a policy motion is applied carries the old version and
+    /// still applies
+    function test_AppliesActionCreatedAtOldPolicyVersion() external {
+        bytes memory policy = _callData(0, 0, _single(_policyWrite()));
         bytes memory action = _callData(0, 0, _single(_actionWrite()));
 
         vm.startPrank(executor);
-        factory.applyMotion(first);
-
-        vm.expectRevert("STALE_POLICY_VERSION");
-        factory.applyMotion(second);
-
-        factory.applyMotion(action);
+        executeTreasuryRoleTransactions.applyMotion(policy);
+        executeTreasuryRoleTransactions.applyMotion(action);
         vm.stopPrank();
 
-        assertEq(factory.policyVersion(), 1, "policyVersion");
-        assertEq(ordersModifier.callsCount(), 1, "the action applied");
+        assertEq(ordersModifier.callsCount(), 1, "ordersModifier calls");
+    }
+
+    function test_RevertWhen_PolicyVersionIsStaleAndPolicyWriteIsNotFirstAtApply() external {
+        vm.prank(executor);
+        vm.expectRevert("STALE_POLICY_VERSION");
+        executeTreasuryRoleTransactions.applyMotion(_callData(0, 1, _actionThenPolicy()));
     }
 
     function test_RevertWhen_ModifierReverts() external {
         bytes memory reason = abi.encodeWithSignature(
-            "ConditionViolation(uint8,bytes32)", uint8(4), keccak256("key")
+            "ConditionViolation(uint8,bytes32)",
+            FUNCTION_NOT_ALLOWED,
+            bytes32(bytes4(hex"12345678"))
         );
         safetyModifier.setRevertData(reason);
 
@@ -375,7 +522,7 @@ contract ExecuteTreasuryRoleTransactionsTest is Test {
 
         vm.prank(executor);
         vm.expectRevert(reason);
-        factory.applyMotion(_callData(0, 0, writes));
+        executeTreasuryRoleTransactions.applyMotion(_callData(0, 0, writes));
     }
 
     function test_RevertWhen_ModifierReturnsFalse() external {
@@ -383,48 +530,62 @@ contract ExecuteTreasuryRoleTransactionsTest is Test {
 
         vm.prank(executor);
         vm.expectRevert("WRITE_FAILED");
-        factory.applyMotion(_callData(0, 0, _single(_actionWrite())));
+        executeTreasuryRoleTransactions.applyMotion(_callData(0, 0, _single(_actionWrite())));
     }
 
     function test_RevertWhen_ModifierHasNoCode() external {
         address codeless = makeAddr("codeless");
         address[4] memory modifiers = _modifiers();
         modifiers[2] = codeless;
-        factory = new ExecuteTreasuryRoleTransactions(_config(modifiers));
+        executeTreasuryRoleTransactions = new ExecuteTreasuryRoleTransactions(_config(modifiers));
 
         ExecuteTreasuryRoleTransactions.Write memory write =
             ExecuteTreasuryRoleTransactions.Write(codeless, PAYOUT_ROLE, target, hex"12345678");
 
         vm.prank(executor);
         vm.expectRevert(bytes(""));
-        factory.applyMotion(_callData(0, 0, _single(write)));
+        executeTreasuryRoleTransactions.applyMotion(_callData(0, 0, _single(write)));
     }
 
     // --- raiseCounter ---
 
-    function test_RaisesCounter() external {
-        vm.expectEmit(address(factory));
+    function test_RaisesCounterAsEmergencySafe() external {
+        vm.expectEmit(address(executeTreasuryRoleTransactions));
         emit CounterRaised(1, emergencySafe);
+
         vm.prank(emergencySafe);
-        factory.raiseCounter();
+        executeTreasuryRoleTransactions.raiseCounter();
 
-        assertEq(factory.counter(), 1, "counter after the emergency Safe");
+        assertEq(executeTreasuryRoleTransactions.counter(), 1, "counter");
+    }
 
-        vm.expectEmit(address(factory));
-        emit CounterRaised(2, voting);
+    function test_RaisesCounterAsVoting() external {
+        vm.expectEmit(address(executeTreasuryRoleTransactions));
+        emit CounterRaised(1, voting);
+
         vm.prank(voting);
-        factory.raiseCounter();
+        executeTreasuryRoleTransactions.raiseCounter();
 
-        assertEq(factory.counter(), 2, "counter after Voting");
+        assertEq(executeTreasuryRoleTransactions.counter(), 1, "counter");
+    }
+
+    function test_RaisesCounterOnEachCall() external {
+        vm.prank(emergencySafe);
+        executeTreasuryRoleTransactions.raiseCounter();
+
+        vm.prank(voting);
+        executeTreasuryRoleTransactions.raiseCounter();
+
+        assertEq(executeTreasuryRoleTransactions.counter(), 2, "counter");
     }
 
     function test_RevertWhen_RaiseCounterCallerIsNotAllowed() external {
         address[3] memory callers = [trustedCaller, executor, stranger];
 
-        for (uint256 i = 0; i < callers.length; i++) {
+        for (uint256 i; i < callers.length; ++i) {
             vm.prank(callers[i]);
             vm.expectRevert("NOT_ALLOWED_TO_RAISE_COUNTER");
-            factory.raiseCounter();
+            executeTreasuryRoleTransactions.raiseCounter();
         }
     }
 
@@ -440,12 +601,13 @@ contract ExecuteTreasuryRoleTransactionsTest is Test {
             uint256 motionCounter,
             uint256 motionPolicyVersion,
             ExecuteTreasuryRoleTransactions.Write[] memory decoded
-        ) = factory.decodeEVMScriptCallData(_callData(3, 5, writes));
+        ) = executeTreasuryRoleTransactions.decodeEVMScriptCallData(_callData(3, 5, writes));
 
         assertEq(motionCounter, 3, "motionCounter");
         assertEq(motionPolicyVersion, 5, "motionPolicyVersion");
         assertEq(decoded.length, 2, "writes");
-        for (uint256 i = 0; i < 2; i++) {
+
+        for (uint256 i; i < 2; ++i) {
             assertEq(decoded[i].modifier_, writes[i].modifier_, "modifier_");
             assertEq(decoded[i].role, writes[i].role, "role");
             assertEq(decoded[i].to, writes[i].to, "to");
@@ -455,16 +617,17 @@ contract ExecuteTreasuryRoleTransactionsTest is Test {
 
     function test_RevertWhen_DecodedCallDataIsMalformed() external {
         vm.expectRevert(bytes(""));
-        factory.decodeEVMScriptCallData(hex"00");
+        executeTreasuryRoleTransactions.decodeEVMScriptCallData(hex"00");
     }
 
-    function test_AddressBook() external view {
-        bytes memory book = factory.addressBook();
+    function test_ReturnsAddressBook() external view {
+        bytes memory addressBook = executeTreasuryRoleTransactions.addressBook();
 
-        assertEq(book.length, 24, "length");
         assertEq(
-            book,
-            abi.encodePacked(address(factory), bytes4(keccak256("applyMotion(bytes)"))),
+            addressBook,
+            abi.encodePacked(
+                address(executeTreasuryRoleTransactions), bytes4(keccak256("applyMotion(bytes)"))
+            ),
             "addressBook"
         );
     }
@@ -491,7 +654,7 @@ contract ExecuteTreasuryRoleTransactionsTest is Test {
     {
         return ExecuteTreasuryRoleTransactions.Config({
             trustedCaller: trustedCaller,
-            evmScriptExecutor: executor,
+            easyTrack: address(easyTrack),
             emergencySafe: emergencySafe,
             voting: voting,
             operatorModifier: modifiers[0],
@@ -501,7 +664,7 @@ contract ExecuteTreasuryRoleTransactionsTest is Test {
         });
     }
 
-    /// @dev A permission write: its target is a modifier
+    /// @dev A policy write, whose target is a modifier
     function _policyWrite() private view returns (ExecuteTreasuryRoleTransactions.Write memory) {
         return ExecuteTreasuryRoleTransactions.Write(
             address(operatorModifier),
@@ -511,7 +674,7 @@ contract ExecuteTreasuryRoleTransactionsTest is Test {
         );
     }
 
-    /// @dev An action: its target is no modifier
+    /// @dev An action write, whose target is a plain account
     function _actionWrite() private view returns (ExecuteTreasuryRoleTransactions.Write memory) {
         return ExecuteTreasuryRoleTransactions.Write(
             address(ordersModifier),
@@ -546,5 +709,12 @@ contract ExecuteTreasuryRoleTransactionsTest is Test {
         ExecuteTreasuryRoleTransactions.Write[] memory writes
     ) private pure returns (bytes memory) {
         return abi.encode(motionCounter, motionPolicyVersion, writes);
+    }
+
+    function _applyMotionScript(bytes memory callData) private view returns (bytes memory) {
+        return EVMScripts.encodeCallScript(
+            address(executeTreasuryRoleTransactions),
+            abi.encodeWithSelector(ExecuteTreasuryRoleTransactions.applyMotion.selector, callData)
+        );
     }
 }
