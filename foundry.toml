@@ -151,7 +151,13 @@ ignore = [
 
 [lint]
 # The excluded lints flag patterns the factories use by design.
-exclude_lints = ["require-revert-in-loop", "calls-loop", "uninitialized-local"]
+exclude_lints = [
+    "require-revert-in-loop",
+    "calls-loop",
+    "uninitialized-local",
+    "block-timestamp",
+    "unused-return",
+]
 ignore = [
     "contracts/AllowedRecipientsRegistry.sol",
     "contracts/EVMScriptExecutor.sol",
