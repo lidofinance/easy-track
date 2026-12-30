@@ -176,5 +176,88 @@
       "0x3508A952176b3c15387C97BE809eaffB1982176a"
     ],
     "txHash": "0x504327b58e53b9a2ce69610b02dba9cfe7a3d47f4e422dc07e55ede699979eb4"
+  },
+  "LidoLendPreseeder": {
+    "contract": "LidoLendPreseeder",
+    "address": "0xBcbAD842Dbf0fBc47f062136E8FbA7932ab706C8",
+    "constructorArgs": [
+      "0x78d3262E82A35d290507bCF9B4834735DdA6b854",
+      "0x79a20FD0FA36453B2F45eAbab19bfef43575Ba9E",
+      "0x0534aA41907c9631fae990960bCC72d75fA7cfeD"
+    ],
+    "txHash": "0x97e4c531d34daeadd8a96bbd0c73f6c17bf764a043baa82a240d41d55b248e8d"
+  },
+  "LidoLendActivateMarket": {
+    "contract": "LidoLendActivateMarket",
+    "address": "0xC4F75E3Da78230Ff9235A2E5Cf6F1962C56A4C69",
+    "constructorArgs": [
+      "0x4D8448CF02B84b6D3555e3667b3Ad259C75d8102",
+      "0x5B2BdE06288a5db7289C028Fd4C8C175B5E3985B",
+      "0x88b624325385B3db69Db73A65DAdbaa15DE4406d",
+      "0x781f04920A82504B5AE13E02678dFc696eCca892",
+      "0x1ba98E8Cb00dC00a00E41E10cc17692917aEe896",
+      "0x3d7f98a7aDa46DB97C100f09746bf3A0Ff4BE192",
+      "0xc249abf58AC31dDEB3C715d7B395119aeeF729d1",
+      "0xBcbAD842Dbf0fBc47f062136E8FbA7932ab706C8"
+    ],
+    "txHash": "0x5fd56668e410729bda1e150743923f2ff375b192054a1cef6b1279979cab8329"
+  },
+  "LidoLendCircuitBreakerActions": {
+    "contract": "LidoLendCircuitBreakerActions",
+    "address": "0x812Ea1494d53d8D1ba479c4c1D88c9d680ea88C5",
+    "constructorArgs": [
+      "0x4D8448CF02B84b6D3555e3667b3Ad259C75d8102",
+      "0x78d3262E82A35d290507bCF9B4834735DdA6b854",
+      "0x3d7f98a7aDa46DB97C100f09746bf3A0Ff4BE192"
+    ],
+    "txHash": "0xcaaeef5c15ee96c40fa096e14932e96ad14ed7adf505c630c13056ada01820e9"
+  },
+  "LidoLendGuardianActions": {
+    "contract": "LidoLendGuardianActions",
+    "address": "0x8df659bC546c1FED3eB761b14922098c0AD3Ad5B",
+    "constructorArgs": [
+      "0x4D8448CF02B84b6D3555e3667b3Ad259C75d8102",
+      "0x5B2BdE06288a5db7289C028Fd4C8C175B5E3985B"
+    ],
+    "txHash": "0x4ba71e49860d46c6f0ed4b62aa29752151cf4e155cee857a65e71386a160a89f"
+  },
+  "LidoLendMarketManagerActions": {
+    "contract": "LidoLendMarketManagerActions",
+    "address": "0x915570870A6e9D141BF25ab155684e7fa2843356",
+    "constructorArgs": [
+      "0x4D8448CF02B84b6D3555e3667b3Ad259C75d8102",
+      "0x5B2BdE06288a5db7289C028Fd4C8C175B5E3985B"
+    ],
+    "txHash": "0x8df0b3ba3df001a7f19a4fed6c04ab649155b8ae586ce59af6df362ce4b71068"
+  },
+  "LidoLendRiskStewardActions": {
+    "contract": "LidoLendRiskStewardActions",
+    "address": "0xeF584E7fBbE0fCe7463dC00c063462973e5cbDa4",
+    "constructorArgs": [
+      "0x4D8448CF02B84b6D3555e3667b3Ad259C75d8102",
+      "0xc249abf58AC31dDEB3C715d7B395119aeeF729d1"
+    ],
+    "txHash": "0x2d7e322e24b2989a23e3aa3c87a56826ffaaa014d787becf8127158af087be0b"
+  },
+  "LidoLendApplyIrmConfig": {
+    "contract": "LidoLendApplyIrmConfig",
+    "address": "0xca22a45A392d201EaaE540Fb12cA360Db9d847B2",
+    "constructorArgs": [
+      "0x4D8448CF02B84b6D3555e3667b3Ad259C75d8102",
+      "0x78d3262E82A35d290507bCF9B4834735DdA6b854",
+      "0x88b624325385B3db69Db73A65DAdbaa15DE4406d",
+      "0x781f04920A82504B5AE13E02678dFc696eCca892"
+    ],
+    "txHash": "0xc04fe2e1f64fa0ec6cceb252963576515b5e41429ba396a86e22218ff0b261cc"
+  },
+  "LidoLendExitBookActions": {
+    "contract": "LidoLendExitBookActions",
+    "address": "0xC520f27acEF637B4F07Cce4a2B18c643F27f4D14",
+    "constructorArgs": [
+      "0x4D8448CF02B84b6D3555e3667b3Ad259C75d8102",
+      "0xE626f019B04930fd0992A524FbE162695E99644D",
+      "0xc0DB4417ee3F4510fa60eabFEfC0227e5a1CF127"
+    ],
+    "txHash": "0x5c055b12dff3a4a3462662d2e1a734291fab177fa4be155f9d14939ee84321c4"
   }
 }
