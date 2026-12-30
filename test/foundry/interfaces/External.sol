@@ -550,3 +550,33 @@ interface IMEVBoostRelayAllowedList {
 
     function remove_relay(string calldata uri) external;
 }
+
+/// @notice The NEST `ReportedRevenueSource` of lidofinance/stonks, the target of
+///         `ReportNESTRevenueLines`. The scenario deploys it from `test/foundry/fixtures/`.
+interface IReportedRevenueSource {
+    struct InitialRevenueLine {
+        bytes32 lineId;
+        uint64 initialPeriodStart;
+    }
+
+    function REPORTER_ROLE() external view returns (bytes32);
+
+    function reportRevenue(bytes32 lineId, uint64 periodStart, uint64 periodEnd, uint128 revenueUSD)
+        external;
+
+    function setRevenueAllowance(bytes32 lineId, uint128 allowanceUSD, uint64 allowanceExpiresAt)
+        external;
+
+    function revenueLines(bytes32 lineId)
+        external
+        view
+        returns (
+            bytes32,
+            uint128 allowanceUSD,
+            uint64 allowanceExpiresAt,
+            uint64 lastReportedPeriodEnd,
+            uint128 cumulativeRevenueUSD
+        );
+
+    function getCumulativeRevenueUSD() external view returns (uint256);
+}
